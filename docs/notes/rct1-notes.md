@@ -107,3 +107,25 @@ verification results.
   `config/oracle/ram-regions.json`, and advanced `config/project.json` to `M1`.
 - **Verification:** `python tools/gates/run_gates.py --tier static` (4/4 pass)
   and `python tools/xbe/inspect_imports.py "work/Rollercoaster Tycoon/rct_american.xbe"` (113/113 ordinals resolved).
+
+## 2026-12-22 — M1 toolkit integration, CODESEG lifter fix, and clean PC lift build
+- **Milestone / Gate:** M1 / G0, G1, G2, G3, G4, G5
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - Retail entry point: `0x001910C2` (`xbe_entry_point` in lifted C)
+  - Verified indirect call table `0x00036128` (4 entries: `0x00036138`, `0x000362DC`, `0x00036491`, `0x0003664B`, called from `0x001F28F5`)
+  - Embedded data pointer table `0x001AA760` (56 pointers to data structs `0x001AA830`–`0x001AA92E`, verified non-code via Capstone — NOT seeded as functions)
+  - Auto-detected CRT helpers: `__SEH_prolog` (`0x0019D954`), `__SEH_epilog` (`0x0019D98F`), `setjmp` (`0x001A97C8`), `longjmp` (`0x001A974C`)
+  - CRT `_set_statfp` (`0x001A123E`): raw unmasked `fnstsw ax` reading x87 sticky hardware exception flags (IE/OE/PE + C1)
+- **Evidence:**
+  - Vendored `third_party/xboxrecomp/` at MIT upstream commit `e71693bb389e604cefd2f39dc35cc18b1a8ff5c2` (`v0.19.0`)
+  - `tools/regen.py` pipeline output: 14,410 functions, 14,519 labels, 14,405 ABI entries lifted to 78 C/H files in `gen/` (`recomp_0000.c`–`recomp_0072.c`, `recomp_dispatch.c`, `recomp_stubs_unresolved.c`, `recomp_funcs.h`, `recomp_functions.h`)
+  - `tests/isa/run_codeseg_conformance.py` caught a real lifter bug in `third_party/xboxrecomp/tools/recomp/translator.py`: when a flag-publishing `ret`/`call`/tail-jmp sat in or after a CFG join block whose predecessors disagreed on their `last_flag_setter` (e.g. `clc; test eax, 2; jz .done; cmc; .done: ret` — the ubiquitous MASM `CODESEG` shared-epilogue pattern), `lift_basic_block` received `incoming=None` and emitted no `publish_flags()`, silently dropping `CF` across `ret` (5/10 vectors failed on `cf_return_cmc`).
+  - `tools.conformance --xbe rct_american.xbe` exposed `g_fp_cc` initialized to `0x4000` instead of `0` (matching `finit`) in `xbe_run.py`, plus unmasked `fnstsw ax` in CRT `_set_statfp` (`sub_001A123E`) reading unmodelled x87 exception bits.
+- **Action / Fix:**
+  - **Lifter (`third_party/xboxrecomp/tools/recomp/translator.py`):** Added backward join-block flag-publish propagation so every predecessor holding a concrete flag state publishes `g_eflags` before jumping/falling into a join block reaching a `flag_publish_sites` / `publish_tail` boundary. Verified zero regressions across 785 upstream `tools/recomp/` pytest cases.
+  - **Conformance harness (`third_party/xboxrecomp/tools/conformance/xbe_run.py`):** Initialized `g_fp_cc = 0` to match `finit`, and filtered raw unmasked `fnstsw`/`fstsw` exception-status readers from `--xbe` comparison.
+  - **Tooling & Build:** Added `tools/regen.py` / `tools/regen.sh`, `tests/isa/codeseg_cases.py`, `tests/isa/run_codeseg_conformance.py`, `CMakeLists.txt` (enforcing `-fno-strict-aliasing -ffp-contract=off -fno-fast-math` / `/fp:strict`), `src/boot/main.c`, `src/overrides/recomp_manual.c`, and Gates G4 (`tools/gates/check_conformance.py`) & G5 (`tools/gates/check_lift_build.py`).
+- **Verification:** `python tools/gates/run_gates.py --tier lift` — 6/6 gates PASS:
+  - G4: 8,090 silicon vectors, 0 mismatches (`cases=7526`, `corpus=211`, `xbe=23fn/173vec`, `codeseg=180`).
+  - G5: 78 `gen/` files SHA-256 verified against `gen/.regen_manifest.json`, `build/Release/rct1sw.exe --dry-run` OK.

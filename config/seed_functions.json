@@ -1,5 +1,26 @@
 {
   "schema_version": 1,
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
-  "seeds": []
+  "seeds": [
+    {
+      "start": "0x001910C2",
+      "note": "Retail XBE entry point (docs/binary-manifest.json, .text C/CRT startup)"
+    },
+    {
+      "start": "0x00036138",
+      "note": "Indirect call table [0x00036128+0] called at 0x001F28F5 (call dword ptr [ebp*4+0x36128]); Capstone verified: mov dword ptr [0x54e3a4], 0; movsx bp, ah"
+    },
+    {
+      "start": "0x000362DC",
+      "note": "Indirect call table [0x00036128+4] called at 0x001F28F5 (call dword ptr [ebp*4+0x36128]); Capstone verified: mov dword ptr [0x54e3a4], 0; movsx bp, ah"
+    },
+    {
+      "start": "0x00036491",
+      "note": "Indirect call table [0x00036128+8] called at 0x001F28F5 (call dword ptr [ebp*4+0x36128]); Capstone verified: mov dword ptr [0x54e3a4], 0; movsx bp, ah"
+    },
+    {
+      "start": "0x0003664B",
+      "note": "Indirect call table [0x00036128+12] called at 0x001F28F5 (call dword ptr [ebp*4+0x36128]); Capstone verified: mov dword ptr [0x54e3a4], 0; movsx bp, ah"
+    }
+  ]
 }

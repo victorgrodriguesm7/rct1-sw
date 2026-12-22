@@ -39,7 +39,7 @@
       "name": "Lifter & CODESEG Conformance",
       "tier": "lift",
       "min_milestone": "M1",
-      "command": null,
+      "command": ["python", "tools/gates/check_conformance.py"],
       "description": "Runs xboxrecomp 3-phase x86 silicon conformance + tests/isa/ CODESEG cases (0 mismatches, 0 silent unlifted comments)."
     },
     {
@@ -47,7 +47,7 @@
       "name": "Clean Build & Compiler Discipline",
       "tier": "lift",
       "min_milestone": "M1",
-      "command": null,
+      "command": ["python", "tools/gates/check_lift_build.py"],
       "description": "Verifies -fno-strict-aliasing, strict FPU flags, zero hand-edits in gen/, and zero unregistered built-pointer callbacks."
     },
     {

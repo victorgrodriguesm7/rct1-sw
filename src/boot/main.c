@@ -1,0 +1,147 @@
+/**
+ * rct1-sw — PC host boot harness (M1 minimal build & init verification).
+ *
+ * Target: RollerCoaster Tycoon (Original Xbox, Title ID 4947002E, XDK 1.0.5233)
+ * Primary XBE: rct_american.xbe (base 0x00010000, retail entry 0x001910C2)
+ */
+
+#include <windows.h>
+#include <dbghelp.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <xbox/xboxrecomp.h>
+
+#define RCT1_ENTRY_VA   0x001910C2u
+#define RCT1_XBE_PATH   "work\\Rollercoaster Tycoon\\rct_american.xbe"
+#define RCT1_GAME_DIR   "work\\Rollercoaster Tycoon"
+
+/* Global guest CPU state defined in xbox_memory_layout.c */
+extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
+extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+extern RECOMP_TLS uint32_t g_seh_ebp;
+extern ptrdiff_t g_xbox_mem_offset;
+
+/* Generated dispatch table and entry point (from gen/) */
+extern int recomp_dispatch_init(void);
+extern void xbe_entry_point(void);
+extern void xbox_path_init(const char *game_dir, const char *save_dir);
+
+static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        fprintf(stderr, "[BOOT] Cannot open XBE: %s\n", path);
+        return FALSE;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return FALSE;
+    }
+    long size = ftell(f);
+    if (size <= 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return FALSE;
+    }
+    void *data = malloc((size_t)size);
+    if (!data) {
+        fclose(f);
+        return FALSE;
+    }
+    if (fread(data, 1, (size_t)size, f) != (size_t)size) {
+        free(data);
+        fclose(f);
+        return FALSE;
+    }
+    fclose(f);
+    *out_data = data;
+    *out_size = (size_t)size;
+    return TRUE;
+}
+
+static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
+{
+    if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+        uintptr_t fault_addr = ep->ExceptionRecord->ExceptionInformation[1];
+        if (xbox_VehMmioFault(ep))
+            return EXCEPTION_CONTINUE_EXECUTION;
+
+        fprintf(stderr, "[CRASH] Access violation at RIP=0x%llX fault=0x%llX (%s)\n",
+                (unsigned long long)ep->ContextRecord->Rip,
+                (unsigned long long)fault_addr,
+                ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read");
+        fprintf(stderr, "  eax=%08X ecx=%08X edx=%08X esp=%08X ebx=%08X esi=%08X edi=%08X\n",
+                g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi);
+        fflush(stderr);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+int main(int argc, char **argv)
+{
+    const char *xbe_path = RCT1_XBE_PATH;
+    const char *game_dir = RCT1_GAME_DIR;
+    bool dry_run = false;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--dry-run") == 0) {
+            dry_run = true;
+        } else if (strcmp(argv[i], "--xbe") == 0 && i + 1 < argc) {
+            xbe_path = argv[++i];
+        } else if (strcmp(argv[i], "--game-dir") == 0 && i + 1 < argc) {
+            game_dir = argv[++i];
+        }
+    }
+
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+
+    printf("=== rct1-sw (RollerCoaster Tycoon Xbox Static Recomp) ===\n");
+
+    SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
+    SymInitialize(GetCurrentProcess(), NULL, TRUE);
+    AddVectoredExceptionHandler(1, veh_handler);
+
+    if (dry_run) {
+        if (!recomp_dispatch_init()) {
+            fprintf(stderr, "[BOOT] recomp_dispatch_init failed\n");
+            return 1;
+        }
+        printf("[BOOT] dry-run OK (entry=0x%08X, dispatch initialized)\n", RCT1_ENTRY_VA);
+        return 0;
+    }
+
+    void *xbe_data = NULL;
+    size_t xbe_size = 0;
+    if (!load_xbe(xbe_path, &xbe_data, &xbe_size))
+        return 1;
+
+    if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
+        fprintf(stderr, "[BOOT] xbox_MemoryLayoutInit failed\n");
+        free(xbe_data);
+        return 1;
+    }
+    g_xbox_mem_offset = xbox_GetMemoryOffset();
+
+    xbox_kernel_init();
+    xbox_path_init(game_dir, NULL);
+    xbox_kernel_bridge_init();
+    g_esp = XBOX_STACK_TOP;
+
+    if (!recomp_dispatch_init())
+        fprintf(stderr, "[BOOT] flat dispatch unavailable; using binary search\n");
+
+    xbox_WatchdogStart();
+
+    printf("[BOOT] Entering lifted guest entry xbe_entry_point (0x%08X, ESP=0x%08X)\n",
+           RCT1_ENTRY_VA, g_esp);
+    xbe_entry_point();
+
+    xbox_kernel_shutdown();
+    xbox_MemoryLayoutShutdown();
+    free(xbe_data);
+    return 0;
+}

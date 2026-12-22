@@ -146,6 +146,12 @@ def main() -> int:
         if ext in {".c", ".h", ".cpp", ".hpp"}:
             for marker in GENERATED_CODE_MARKERS:
                 if marker in head:
+                    # xboxrecomp's own unit tests define RECOMP_GENERATED_CODE to pull in recomp_types.h
+                    if (
+                        marker == b"RECOMP_GENERATED_CODE"
+                        and rel_posix.startswith("third_party/xboxrecomp/tests/")
+                    ):
+                        continue
                     errors.append(f"Generated code marker ({marker.decode()}) in {rel_posix}")
 
         # Check manifest hashes for binary-sized files
