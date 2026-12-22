@@ -3133,7 +3133,7 @@ class Lifter:
     # ── SETcc / CMOVcc ──
 
     def _lift_loop(self, insn, zf_expr=None):
-        """LOOP/LOOPE/LOOPNE: count ECX down, branch while it is non-zero.
+        """LOOP/LOOPE/LOOPNE: address size selects CX or ECX.
 
         These reached the generic jcc path, which has no idea ECX is the
         counter. It dropped the decrement entirely and emitted the `_flags`
@@ -3145,13 +3145,18 @@ class Lifter:
         never-taken fallback rather than inventing a termination condition.
         """
         jcc = insn.mnemonic
-        stmts = [f"ecx -= 1; /* {jcc}: count down */"]
-        if jcc == "loop":
-            cond, desc = "ecx != 0", "ecx is non-zero"
+        if insn.address_size == 2:
+            stmts = ["ecx = (ecx & 0xFFFF0000u) | ((ecx - 1u) & 0xFFFFu);"]
+            counter = "(uint16_t)ecx"
         else:
-            cond = f"(ecx != 0) && ({zf_expr or '_flags'})"
-            desc = ("ecx is non-zero and zero flag set" if jcc == "loope"
-                    else "ecx is non-zero and zero flag clear")
+            stmts = [f"ecx -= 1; /* {jcc}: count down */"]
+            counter = "ecx"
+        if jcc == "loop":
+            cond, desc = f"{counter} != 0", "counter is non-zero"
+        else:
+            cond = f"({counter} != 0) && ({zf_expr or '_flags'})"
+            desc = ("counter is non-zero and zero flag set" if jcc == "loope"
+                    else "counter is non-zero and zero flag clear")
         target = insn.jump_target
         if target is None:
             stmts.append(f"/* {jcc}: {desc} - no target */")

@@ -248,6 +248,29 @@ caller_cf_indirect:
     ret
 
 times (0x0600 - ($ - $$)) db 0x90
+; Preserve the high half and test the branch without an unbounded loop.
+%macro counter_probe 2
+    mov cx, ax
+    test edx, edx
+    %1 %2 .taken
+    xor ecx, 0x8000
+.taken:
+    mov eax, ecx
+    ret
+%endmacro
+cx_loop:
+    counter_probe a16, loop
+times (0x0680 - ($ - $$)) db 0x90
+cx_loope:
+    counter_probe a16, loope
+times (0x0700 - ($ - $$)) db 0x90
+cx_loopne:
+    mov edx, 1
+    counter_probe a16, loopne
+times (0x0780 - ($ - $$)) db 0x90
+ecx_loop:
+    counter_probe a32, loop
+times (0x0800 - ($ - $$)) db 0x90
 """
 
     func_specs = [
@@ -262,6 +285,10 @@ times (0x0600 - ($ - $$)) db 0x90
         (BASE_VA + 0x0480, BASE_VA + 0x0500, "sub_00100480"),
         (BASE_VA + 0x0500, BASE_VA + 0x0580, "sub_00100500"),
         (BASE_VA + 0x0580, BASE_VA + 0x0600, "sub_00100580"),
+        (BASE_VA + 0x0600, BASE_VA + 0x0680, "sub_00100600"),
+        (BASE_VA + 0x0680, BASE_VA + 0x0700, "sub_00100680"),
+        (BASE_VA + 0x0700, BASE_VA + 0x0780, "sub_00100700"),
+        (BASE_VA + 0x0780, BASE_VA + 0x0800, "sub_00100780"),
     ]
 
     with tempfile.TemporaryDirectory(prefix="rct1_codeseg_b_") as workdir:
@@ -431,6 +458,10 @@ int main(void) {{
         {{ "zf_return_direct",   0x{BASE_VA + 0x0280:08X}u, sub_00100280 }},
         {{ "reg_cc_call",        0x{BASE_VA + 0x0380:08X}u, sub_00100380 }},
         {{ "cf_return_indirect", 0x{BASE_VA + 0x0580:08X}u, sub_00100580 }},
+        {{ "cx_loop",            0x{BASE_VA + 0x0600:08X}u, sub_00100600 }},
+        {{ "cx_loope",           0x{BASE_VA + 0x0680:08X}u, sub_00100680 }},
+        {{ "cx_loopne",          0x{BASE_VA + 0x0700:08X}u, sub_00100700 }},
+        {{ "ecx_loop",           0x{BASE_VA + 0x0780:08X}u, sub_00100780 }},
     }};
 
     static const uint32_t vecs[][2] = {{
@@ -438,6 +469,7 @@ int main(void) {{
         {{0x0000007Fu, 0x0000007Fu}}, {{0x0000FFFFu, 0x12345678u}},
         {{0x12345678u, 0x9ABCDEF0u}}, {{0xFFFFFFFFu, 0xFFFFFFFFu}},
         {{0x80000000u, 0x7FFFFFFFu}}, {{0xCAFE0001u, 0x00000002u}},
+        {{1, 0xBEEF0000u}},
     }};
 
     int total = 0, fail = 0;

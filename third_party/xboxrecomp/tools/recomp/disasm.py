@@ -41,6 +41,7 @@ class Instruction:
     memory_refs: list = field(default_factory=list)
     imm_values: list = field(default_factory=list)
     regs_written: list = field(default_factory=list)
+    address_size: int = 4
 
     @property
     def is_call(self):
@@ -214,6 +215,7 @@ class Disassembler:
             op_str=cs_insn.op_str,
             bytes_hex=cs_insn.bytes.hex(),
             groups=tuple(cs_insn.groups),
+            address_size=cs_insn.addr_size,
         )
 
         try:
