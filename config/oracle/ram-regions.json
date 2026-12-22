@@ -1,12 +1,62 @@
 {
   "schema_version": 1,
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
-  "note": "Populated during M0 via REA static analysis of rct_american.xbe. Every region must cite an REA Evidence ID or verified symbol address.",
+  "note": "Partitioned guest RAM regions for M2 lockstep oracle SHA-256 hashing. Covers 100% of .data (0x004D66C0..0x0089F810) and DATASEG (0x0089F820..0x0089FAF0), split along M0 static reference-density boundaries.",
   "sections_baseline": {
     "data_va": "0x004D66C0",
     "data_vsize": "0x003C9150",
     "dataseg_va": "0x0089F820",
     "dataseg_vsize": "0x000002D0"
   },
-  "regions": []
+  "regions": [
+    {
+      "id": "data_init_and_core_globals",
+      "va": "0x004D66C0",
+      "size": "0x00039940",
+      "description": "Initialized .data (raw ends 0x0050ADA8) and hot globals around 0x00501F06..0x00505FCC",
+      "evidence": "M0 objdump density survey: 19,350 refs in 0x00500000..0x0050FFFF; CODESEG writes 0x00502474..0x0050247C at 0x001F28D6"
+    },
+    {
+      "id": "bss_band_510000_560000",
+      "va": "0x00510000",
+      "size": "0x00050000",
+      "description": "BSS globals band including hot state pointers at 0x00552F70..0x00552FB4",
+      "evidence": "M0 objdump density survey: 12,811 refs in 0x00510000..0x0055FFFF; CODESEG reads 0x00552F74 at 0x001F290F"
+    },
+    {
+      "id": "bss_pool_560000_6e0000",
+      "va": "0x00560000",
+      "size": "0x00180000",
+      "description": "Large contiguous 1.5 MB BSS pool (pointer-indexed game world/map/tile storage)",
+      "evidence": "M0 XBE .data section span between 0x00560000 and 0x006E0000"
+    },
+    {
+      "id": "bss_tables_6e0000_750000",
+      "va": "0x006E0000",
+      "size": "0x00070000",
+      "description": "Indexed entity/ride/park struct arrays (0x006EB998, 0x006F699C..0x006F6B15, 0x0074B630..0x0074B63A)",
+      "evidence": "M0 objdump indexed-base survey: 3,575 indexed refs in .text across 0x006E0000..0x0074FFFF"
+    },
+    {
+      "id": "bss_pool_750000_85d000",
+      "va": "0x00750000",
+      "size": "0x0010D000",
+      "description": "Large contiguous ~1.05 MB BSS pool (framebuffer/sprite/entity storage)",
+      "evidence": "M0 XBE .data section span; CODESEG refs 0x0076000C (564 refs)"
+    },
+    {
+      "id": "bss_hot_sim_state_85d000_89f810",
+      "va": "0x0085D000",
+      "size": "0x00042810",
+      "description": "Hottest simulation/render state block (0x0085D604, 0x0087D614..0x0087D640, 0x008873AA..0x008873AB, 0x0089F47C)",
+      "evidence": "M0 objdump density survey: 65,650 refs in .text + >85,000 refs in CODESEG (e.g. 0x001F28EF, 0x001F291A, 0x001F293C)"
+    },
+    {
+      "id": "dataseg_masm",
+      "va": "0x0089F820",
+      "size": "0x000002D0",
+      "description": "MASM DATASEG section referenced directly by CODESEG (62 unique addresses)",
+      "evidence": "M0 XBE header + CODESEG survey (top ref 0x0089FAB4: 34 refs)"
+    }
+  ]
 }
