@@ -1,0 +1,72 @@
+# =====================================================================
+# GAME DATA — NEVER COMMIT (see AGENTS.md "Keeping it clean")
+# =====================================================================
+/work/
+/game/
+/dumps/
+/switch_sd/
+*.xbe
+*.iso
+*.xiso
+*.xpr
+*.sc4
+*.SC4
+*.sv4
+*.SV4
+*.td4
+*.TD4
+*.tp4
+*.TP4
+*.7z
+
+# Generated (lifted) C: a mechanical translation of the game's code
+/gen/
+/generated/
+
+# Oracle artefacts that contain guest memory (snapshots, traces, frames,
+# PCM). Only *digests* of them are committed (tests/golden/).
+/oracle_out/
+*.ramsnap
+*.oracle.jsonl
+*.memdump
+
+# =====================================================================
+# Build outputs
+# =====================================================================
+/build*/
+/out/
+*.nro
+*.nacp
+*.nso
+*.nsp
+*.elf
+*.obj
+*.o
+*.a
+*.lib
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.map
+
+# Captures / logs (may contain game memory)
+*.wav
+*.raw
+*.bmp
+*.log
+prof.bin
+
+# Toolkit per-game output (disassembly of the retail XBE)
+third_party/xboxrecomp/tools/*/output/
+
+# Python / IDE / OS
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+.vs/
+Thumbs.db
+.DS_Store

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "note": "Populated during M0 via REA static analysis of rct_american.xbe. Every region must cite an REA Evidence ID or verified symbol address.",
+  "sections_baseline": {
+    "data_va": "0x004D66C0",
+    "data_vsize": "0x003C9150",
+    "dataseg_va": "0x0089F820",
+    "dataseg_vsize": "0x000002D0"
+  },
+  "regions": []
+}

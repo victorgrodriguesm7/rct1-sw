@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "scenarios": [
+    {
+      "id": "boot_to_title",
+      "milestone": "M2",
+      "status": "planned",
+      "description": "Boot rct_american.xbe to title screen attract loop and advance 300 ticks with zero pad input.",
+      "checkpoint_ticks": [0, 60, 150, 300],
+      "input_script": "",
+      "golden_file": "tests/golden/boot_to_title.golden.json"
+    },
+    {
+      "id": "forest_frontiers_idle",
+      "milestone": "M2",
+      "status": "planned",
+      "description": "Load first scenario (sc0.sc4) and advance 600 ticks with zero player input.",
+      "checkpoint_ticks": [0, 100, 300, 600],
+      "input_script": "TBD_IN_M2",
+      "golden_file": "tests/golden/forest_frontiers_idle.golden.json"
+    },
+    {
+      "id": "ride_build_and_test",
+      "milestone": "M3",
+      "status": "planned",
+      "description": "Scripted controller inputs to build and open a gentle ride, then advance 600 ticks.",
+      "checkpoint_ticks": [0, 200, 400, 600],
+      "input_script": "TBD_IN_M3",
+      "golden_file": "tests/golden/ride_build_and_test.golden.json"
+    },
+    {
+      "id": "save_and_reload",
+      "milestone": "M4",
+      "status": "planned",
+      "description": "Save park to UDATA, reload, and verify RAM region digests match pre-save state.",
+      "checkpoint_ticks": [300],
+      "input_script": "TBD_IN_M4",
+      "golden_file": "tests/golden/save_and_reload.golden.json"
+    },
+    {
+      "id": "enhancement_ab_off",
+      "milestone": "M5",
+      "status": "planned",
+      "description": "Re-run forest_frontiers_idle with all enhancements built in but disabled; must match forest_frontiers_idle bit-for-bit.",
+      "checkpoint_ticks": [0, 100, 300, 600],
+      "input_script": "TBD_IN_M2",
+      "golden_file": "tests/golden/forest_frontiers_idle.golden.json"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+name: Quality Gates (Static)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run static quality gates (G0-G3)
+        run: python tools/gates/run_gates.py --tier static --ci

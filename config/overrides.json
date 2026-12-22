@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "allowed_kinds": ["wrap", "replace", "native"],
+  "overrides": []
+}

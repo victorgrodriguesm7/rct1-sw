@@ -1,0 +1,16 @@
+{
+  "project": "rct1-sw",
+  "game": "RollerCoaster Tycoon (Original Xbox)",
+  "title_id": "4947002E",
+  "paradigm": "tier2-static-recomp",
+  "toolkit": "xboxrecomp",
+  "current_milestone": "M0",
+  "primary_target": {
+    "filename": "rct_american.xbe",
+    "sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+    "base_va": "0x00010000",
+    "entry_va": "0x001910C2",
+    "kernel_thunk_va": "0x003D3660",
+    "xdk_version": "1.0.5233"
+  }
+}

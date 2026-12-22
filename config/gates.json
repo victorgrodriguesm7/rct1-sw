@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "tiers": ["static", "lift", "oracle", "pc", "switch"],
+  "gates": [
+    {
+      "id": "G0",
+      "name": "Hygiene & Legal Boundary",
+      "tier": "static",
+      "min_milestone": "M0",
+      "command": ["python", "tools/gates/check_game_data.py"],
+      "description": "Blocks game binaries, assets, generated C, NROs, and raw RAM/frame/PCM dumps from git."
+    },
+    {
+      "id": "G1",
+      "name": "Manifest & Config Integrity",
+      "tier": "static",
+      "min_milestone": "M0",
+      "command": ["python", "tools/gates/check_manifest.py"],
+      "description": "Validates JSON schemas for manifest/configs and verifies pinned SHA-256 hashes when local work/ is present."
+    },
+    {
+      "id": "G2",
+      "name": "Anti-Drift & Anti-Theatre Linter",
+      "tier": "static",
+      "min_milestone": "M0",
+      "command": ["python", "tools/gates/check_no_drift.py"],
+      "description": "Blocks wall-clock timers, host RNG, float delta physics, unbacked provenance comments, and tautological parity tests."
+    },
+    {
+      "id": "G3",
+      "name": "Override & Seed Provenance",
+      "tier": "static",
+      "min_milestone": "M0",
+      "command": ["python", "tools/gates/check_overrides.py"],
+      "description": "Ensures every hand-written override and seed function is registered with XBE hash, evidence, and verification metadata."
+    },
+    {
+      "id": "G4",
+      "name": "Lifter & CODESEG Conformance",
+      "tier": "lift",
+      "min_milestone": "M1",
+      "command": null,
+      "description": "Runs xboxrecomp 3-phase x86 silicon conformance + tests/isa/ CODESEG cases (0 mismatches, 0 silent unlifted comments)."
+    },
+    {
+      "id": "G5",
+      "name": "Clean Build & Compiler Discipline",
+      "tier": "lift",
+      "min_milestone": "M1",
+      "command": null,
+      "description": "Verifies -fno-strict-aliasing, strict FPU flags, zero hand-edits in gen/, and zero unregistered built-pointer callbacks."
+    },
+    {
+      "id": "G6",
+      "name": "Headless Simulation Oracle Parity",
+      "tier": "oracle",
+      "min_milestone": "M2",
+      "command": null,
+      "description": "Runs headless --verify against committed tests/golden/ SHA-256 RAM digests (0 divergences)."
+    },
+    {
+      "id": "G7",
+      "name": "Visual & Framebuffer Parity",
+      "tier": "pc",
+      "min_milestone": "M3",
+      "command": null,
+      "description": "Verifies CPU presenter vs Vulkan renderer parity, zero Vulkan validation errors, and checkpoint visual diffs."
+    },
+    {
+      "id": "G8",
+      "name": "Audio & APU Pacing Parity",
+      "tier": "pc",
+      "min_milestone": "M4",
+      "command": null,
+      "description": "Verifies MCPX APU PCM capture parity, zero stale ring-voice runs, and zero device gaps."
+    },
+    {
+      "id": "G9",
+      "name": "Enhancement A/B Bit-Identity",
+      "tier": "pc",
+      "min_milestone": "M5",
+      "command": null,
+      "description": "Proves that with all enhancement flags OFF, simulation RAM digests remain bit-identical to G6 golden."
+    },
+    {
+      "id": "G10",
+      "name": "Switch Hardware & Horizon Safety",
+      "tier": "switch",
+      "min_milestone": "M6",
+      "command": null,
+      "description": "Verifies code-memory RAM, IPC bounce buffers, unaligned-atomic fallback, NtClose dir cleanup, and real-hardware boot/play."
+    },
+    {
+      "id": "G11",
+      "name": "Performance Census & Native Verify",
+      "tier": "switch",
+      "min_milestone": "M6",
+      "command": null,
+      "description": "Requires console profile justification and RECOMP_NATIVE_CHECK=1 (0 diffs, calls > 0) for every native hot-function override."
+    }
+  ]
+}

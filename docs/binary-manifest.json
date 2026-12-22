@@ -1,0 +1,868 @@
+{
+  "schema_version": 1,
+  "generated_utc": "2026-12-22T18:55:43Z",
+  "game": "RollerCoaster Tycoon (Original Xbox)",
+  "title_id": "4947002E",
+  "extracted_inventory": {
+    "file_count": 282,
+    "total_bytes": 242546039
+  },
+  "disc_image": {
+    "file": "Rollercoaster Tycoon.iso",
+    "local_relpath": "work/dump/Rollercoaster Tycoon.iso",
+    "size": 244021248,
+    "sha256": "8c21c2b497c17c0a327e778d6051420d72bd5edfd31a4863df2ded811f840289",
+    "sha1": "2387645f9a213185339ebe4dba3fbcb83a9b1b57"
+  },
+  "executables": [
+    {
+      "file": "default.xbe",
+      "size": 61440,
+      "sha256": "c256c5b30481334f18fc463f2eee55d8b2ad1fcce90deb5a672ee371d0de6107",
+      "sha1": "0f14c695b9b0904bee5632c61f5f3c64ddc76489",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0000D060",
+      "entry_retail_va": "0x000113CB",
+      "kernel_thunk_retail_va": "0x00017860",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00006844",
+          "raw": "0x00001000",
+          "rsize": "0x00006844",
+          "flags": "0x36"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x00017860",
+          "vsize": "0x00000CFC",
+          "raw": "0x00008000",
+          "rsize": "0x00000CFC",
+          "flags": "0x16"
+        },
+        {
+          "name": ".data",
+          "va": "0x00018560",
+          "vsize": "0x00001300",
+          "raw": "0x00009000",
+          "rsize": "0x00000D20",
+          "flags": "0x07"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x00019860",
+          "vsize": "0x00002800",
+          "raw": "0x0000A000",
+          "rsize": "0x00002800",
+          "flags": "0x28"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x0001C060",
+          "vsize": "0x00001000",
+          "raw": "0x0000D000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "launcher_not_ported",
+      "local_relpath": "work/Rollercoaster Tycoon/default.xbe"
+    },
+    {
+      "file": "rct_american.xbe",
+      "size": 5263360,
+      "sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "sha1": "8ad80bc69c802aa9e9ab2e3faeaf5245ff51e6b5",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0089A480",
+      "entry_retail_va": "0x001910C2",
+      "kernel_thunk_retail_va": "0x003D3660",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00199750",
+          "raw": "0x00001000",
+          "rsize": "0x00199750",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA760",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AF80",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A6E80",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B8200",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0F40",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CBD40",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D3660",
+          "vsize": "0x00103044",
+          "raw": "0x003BE000",
+          "rsize": "0x00103044",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D66C0",
+          "vsize": "0x003C9150",
+          "raw": "0x004C2000",
+          "rsize": "0x000346E8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x0089F820",
+          "vsize": "0x000002D0",
+          "raw": "0x004F7000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x0089FB00",
+          "vsize": "0x00007180",
+          "raw": "0x004F8000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A6C80",
+          "vsize": "0x00002800",
+          "raw": "0x00500000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008A9480",
+          "vsize": "0x00001000",
+          "raw": "0x00503000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "primary_target",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_american.xbe"
+    },
+    {
+      "file": "rct_english.xbe",
+      "size": 5263360,
+      "sha256": "576791aa440152eb346e6e4bd395e01631b031156da673ea22baade6ae815556",
+      "sha1": "b2a514497e1233098896cc8d4998daf2935468a1",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x00899FA0",
+      "entry_retail_va": "0x00190C02",
+      "kernel_thunk_retail_va": "0x003D31A0",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00199290",
+          "raw": "0x00001000",
+          "rsize": "0x00199290",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA2A0",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AAC0",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A69C0",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B7D40",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0A80",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CB880",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D31A0",
+          "vsize": "0x00103044",
+          "raw": "0x003BE000",
+          "rsize": "0x00103044",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D6200",
+          "vsize": "0x003C9130",
+          "raw": "0x004C2000",
+          "rsize": "0x000346C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x0089F340",
+          "vsize": "0x000002D0",
+          "raw": "0x004F7000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x0089F620",
+          "vsize": "0x00007180",
+          "raw": "0x004F8000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A67A0",
+          "vsize": "0x00002800",
+          "raw": "0x00500000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008A8FA0",
+          "vsize": "0x00001000",
+          "raw": "0x00503000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "deferred_locale",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_english.xbe"
+    },
+    {
+      "file": "rct_french.xbe",
+      "size": 5275648,
+      "sha256": "7aa957badc5d2bc6e4b38e05b19ea9d055d181e6790b2309c5e0355bef054d5b",
+      "sha1": "dcc0f16ce72bc23c89236b0c4bb8ebb6c355ab7b",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0089D6A0",
+      "entry_retail_va": "0x00190C36",
+      "kernel_thunk_retail_va": "0x003D31C0",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x001992C0",
+          "raw": "0x00001000",
+          "rsize": "0x001992C0",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA2C0",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AAE0",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A69E0",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B7D60",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0AA0",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CB8A0",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D31C0",
+          "vsize": "0x00103104",
+          "raw": "0x003BE000",
+          "rsize": "0x00103104",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D62E0",
+          "vsize": "0x003CC750",
+          "raw": "0x004C2000",
+          "rsize": "0x00037CF8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x008A2A40",
+          "vsize": "0x000002D0",
+          "raw": "0x004FA000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x008A2D20",
+          "vsize": "0x00007180",
+          "raw": "0x004FB000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A9EA0",
+          "vsize": "0x00002800",
+          "raw": "0x00503000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008AC6A0",
+          "vsize": "0x00001000",
+          "raw": "0x00506000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "deferred_locale",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_french.xbe"
+    },
+    {
+      "file": "rct_german.xbe",
+      "size": 5271552,
+      "sha256": "00f9cc5fd3775fec6aaba3dcc6cec1532db657365116dad04bde2c21946366c9",
+      "sha1": "5ff38075563ebd5275bdc804e812ccac724a9839",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0089BFC0",
+      "entry_retail_va": "0x00190C02",
+      "kernel_thunk_retail_va": "0x003D31A0",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00199290",
+          "raw": "0x00001000",
+          "rsize": "0x00199290",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA2A0",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AAC0",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A69C0",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B7D40",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0A80",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CB880",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D31A0",
+          "vsize": "0x0010313C",
+          "raw": "0x003BE000",
+          "rsize": "0x0010313C",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D62E0",
+          "vsize": "0x003CB070",
+          "raw": "0x004C2000",
+          "rsize": "0x00036608",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x008A1360",
+          "vsize": "0x000002D0",
+          "raw": "0x004F9000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x008A1640",
+          "vsize": "0x00007180",
+          "raw": "0x004FA000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A87C0",
+          "vsize": "0x00002800",
+          "raw": "0x00502000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008AAFC0",
+          "vsize": "0x00001000",
+          "raw": "0x00505000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "deferred_locale",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_german.xbe"
+    },
+    {
+      "file": "rct_italian.xbe",
+      "size": 5275648,
+      "sha256": "c7a336437e4aad4f98d170eb172cd8bffa40ae0d95381d2d3808a2a18b237820",
+      "sha1": "313b8a2b46f3b64ef018356e0016b06ea752a933",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0089CB40",
+      "entry_retail_va": "0x00190BD6",
+      "kernel_thunk_retail_va": "0x003D3160",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00199260",
+          "raw": "0x00001000",
+          "rsize": "0x00199260",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA260",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AA80",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A6980",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B7D00",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0A40",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CB840",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D3160",
+          "vsize": "0x001030BC",
+          "raw": "0x003BE000",
+          "rsize": "0x001030BC",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D6220",
+          "vsize": "0x003CBCB0",
+          "raw": "0x004C2000",
+          "rsize": "0x00037248",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x008A1EE0",
+          "vsize": "0x000002D0",
+          "raw": "0x004FA000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x008A21C0",
+          "vsize": "0x00007180",
+          "raw": "0x004FB000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A9340",
+          "vsize": "0x00002800",
+          "raw": "0x00503000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008ABB40",
+          "vsize": "0x00001000",
+          "raw": "0x00506000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "deferred_locale",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_italian.xbe"
+    },
+    {
+      "file": "rct_spanish.xbe",
+      "size": 5275648,
+      "sha256": "03fe276bd01d227b1720afb868d24e0d6bb911b2fee6251aeacc629b4b3fcee5",
+      "sha1": "6e85bb6458497977c495be95ecc579ba49d45779",
+      "title_id": "4947002E",
+      "title_name": "Rollercoaster Tycoon",
+      "base_va": "0x00010000",
+      "image_size": "0x0089D520",
+      "entry_retail_va": "0x00190BFE",
+      "kernel_thunk_retail_va": "0x003D31A0",
+      "region": "0x7",
+      "cert_version": 5,
+      "libraries": [
+        "XAPILIB 1.0.5233",
+        "DSOUND 1.0.5233",
+        "XBOXKRNL 1.0.5233",
+        "LIBCMT 1.0.5233",
+        "D3D8 1.0.5233",
+        "D3DX8 1.0.5233",
+        "XGRAPHC 1.0.5233"
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "va": "0x00011000",
+          "vsize": "0x00199290",
+          "raw": "0x00001000",
+          "rsize": "0x00199290",
+          "flags": "0x36"
+        },
+        {
+          "name": "CODESEG",
+          "va": "0x001AA2A0",
+          "vsize": "0x001F0820",
+          "raw": "0x0019B000",
+          "rsize": "0x001F0820",
+          "flags": "0x16"
+        },
+        {
+          "name": "DSOUND",
+          "va": "0x0039AAC0",
+          "vsize": "0x0000BEEC",
+          "raw": "0x0038C000",
+          "rsize": "0x0000BCA4",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3D",
+          "va": "0x003A69C0",
+          "vsize": "0x00011368",
+          "raw": "0x00398000",
+          "rsize": "0x0000DF08",
+          "flags": "0x07"
+        },
+        {
+          "name": "D3DX",
+          "va": "0x003B7D40",
+          "vsize": "0x00008D40",
+          "raw": "0x003A6000",
+          "rsize": "0x00008D38",
+          "flags": "0x07"
+        },
+        {
+          "name": "XGRPH",
+          "va": "0x003C0A80",
+          "vsize": "0x0000ADF8",
+          "raw": "0x003AF000",
+          "rsize": "0x000067A4",
+          "flags": "0x07"
+        },
+        {
+          "name": "XPP",
+          "va": "0x003CB880",
+          "vsize": "0x00007910",
+          "raw": "0x003B6000",
+          "rsize": "0x00007910",
+          "flags": "0x07"
+        },
+        {
+          "name": ".rdata",
+          "va": "0x003D31A0",
+          "vsize": "0x001030C4",
+          "raw": "0x003BE000",
+          "rsize": "0x001030C4",
+          "flags": "0x06"
+        },
+        {
+          "name": ".data",
+          "va": "0x004D6280",
+          "vsize": "0x003CC630",
+          "raw": "0x004C2000",
+          "rsize": "0x00037BC8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DATASEG",
+          "va": "0x008A28C0",
+          "vsize": "0x000002D0",
+          "raw": "0x004FA000",
+          "rsize": "0x000002C8",
+          "flags": "0x07"
+        },
+        {
+          "name": "DOLBY",
+          "va": "0x008A2BA0",
+          "vsize": "0x00007180",
+          "raw": "0x004FB000",
+          "rsize": "0x0000716C",
+          "flags": "0x26"
+        },
+        {
+          "name": "$$XTIMAGE",
+          "va": "0x008A9D20",
+          "vsize": "0x00002800",
+          "raw": "0x00503000",
+          "rsize": "0x00002800",
+          "flags": "0x38"
+        },
+        {
+          "name": "$$XSIMAGE",
+          "va": "0x008AC520",
+          "vsize": "0x00001000",
+          "raw": "0x00506000",
+          "rsize": "0x00001000",
+          "flags": "0x38"
+        }
+      ],
+      "role": "deferred_locale",
+      "local_relpath": "work/Rollercoaster Tycoon/rct_spanish.xbe"
+    }
+  ]
+}
