@@ -407,6 +407,31 @@ static void nesting(void)
           "nesting: run after it, in the same safe point");
 }
 
+static void interrupt_flag(void)
+{
+    int how = -1;
+    HANDLE poster;
+
+    reset_counts();
+    xbox_Cli();
+    xbox_Cli();
+    check(!(g_eflags & 0x200u), "CLI clears IF");
+    poster = CreateThread(NULL, 0, nest_poster, &how, 0, NULL);
+    SetEvent(ev_a);
+    WaitForSingleObject(ev_b, 10000);
+    WaitForSingleObject(poster, 10000);
+    CloseHandle(poster);
+    xbox_IrqSafePoint();
+    check(how == XBOX_IRQ_POSTED && s_ohci_runs == 0, "CLI defers OHCI interrupt");
+
+    xbox_Sti();
+    xbox_IrqSafePoint();
+    check((g_eflags & 0x200u) && s_ohci_runs == 0, "STI sets IF before its shadow ends");
+    xbox_EndStiShadow();
+    check(s_ohci_runs == 1 && !xbox_DispatchGateOwner(),
+          "OHCI delivers once at the end of the STI shadow");
+}
+
 static void coalescing(void)
 {
     Holder h = {0};
@@ -628,6 +653,7 @@ int main(void)
     gate_release();
     non_holder();
     registers();
+    interrupt_flag();
     nesting();
     coalescing();
     lost_post();

@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from plan import BOUNDARY, COUNTER, FINAL, OUT, ROOT, Plan, read_json, require, sha
+from plan import BOUNDARY, COUNTER, FINAL, OUT, ROOT, Plan, hash_region, read_json, require, sha
 
 
 class Remote:
@@ -177,7 +177,8 @@ def capture(plan, remote, xbe, snapshots, expected):
         hashes = {}
         for key, (va, size) in plan.regions.items():
             buf = remote.read(va, size)
-            hashes[key] = sha(buf)
+            excl = plan.region_exclusions[key]
+            hashes[key] = hash_region(buf, excl)
             path = OUT / plan.name / str(tick) / f"{key}.ramsnap"
             if snapshots:
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,8 +187,11 @@ def capture(plan, remote, xbe, snapshots, expected):
                 ref = expected[len(checks)]["sha256"][key]
                 if hashes[key] != ref and path.is_file():
                     old = path.read_bytes()
-                    if len(old) == size and sha(old) == ref:
-                        offset = next(i for i in range(size) if old[i] != buf[i])
+                    if len(old) == size and hash_region(old, excl) == ref:
+                        skip = [False] * size
+                        for off, esize in excl:
+                            skip[off:off + esize] = [True] * esize
+                        offset = next(i for i in range(size) if not skip[i] and old[i] != buf[i])
                         print(f"[xemu] tick={tick} region={key} first_va=0x{va + offset:08X}")
         checks.append(dict(tick=tick, sha256=hashes))
         print(f"[xemu] {plan.name} tick={tick} regions={len(hashes)}", flush=True)

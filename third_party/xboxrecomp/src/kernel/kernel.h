@@ -937,6 +937,9 @@ int     xbox_IrqPost(int line);
  * the timer thread, which has a guest stack. */
 void    xbox_Nv2aRaiseGpuIrq(void);
 void    xbox_IrqSafePoint(void);
+void    xbox_Cli(void);
+void    xbox_Sti(void);
+void    xbox_EndStiShadow(void);
 /* The [IRQ] summary line, once per 600 vblanks when anything was posted. */
 void    xbox_IrqReport(void);
 /* The thread holding the gate (0 when free), for the ungated-delivery logs. */

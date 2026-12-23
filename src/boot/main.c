@@ -142,7 +142,10 @@ int main(int argc, char **argv)
     /* These toolkit options must be set before the memory and IRQ threads start. */
     _putenv_s("RECOMP_XBE_STACK", "1");
     _putenv_s("RECOMP_HEAP_RECLAIM", "1");
+    /* OHCI's physical addresses must distinguish the image from DMA blocks. */
+    _putenv_s("RECOMP_CONTIG_AVOID_IMAGE", "1");
     _putenv_s("RECOMP_TITLE_KEVENTS", "1");
+    _putenv_s("RECOMP_DISPATCH_GATE", "1");
     _putenv_s("RECOMP_VBLANK", "paced");
     if (scenario && (!probe || !strcmp(scenario, "forest_frontiers_idle")))
         _putenv_s("RECOMP_USB", "1");

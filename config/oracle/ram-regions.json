@@ -58,5 +58,61 @@
       "description": "MASM DATASEG section referenced directly by CODESEG (62 unique addresses)",
       "evidence": "M0 XBE header + CODESEG survey (top ref 0x0089FAB4: 34 refs)"
     }
+  ],
+  "excluded_kernel_objects": [
+    {
+      "id": "hal_shutdown_registration",
+      "va": "0x0050695C",
+      "size": "0x00000010",
+      "struct_type": "HAL_SHUTDOWN_REGISTRATION",
+      "callsite_va": "0x001919B8",
+      "ordinal": 47,
+      "reason": "HalRegisterShutdownNotification embeds kernel shutdown list pointers (ListEntry at +8 points into xemu kernel RAM 0x80035A6C)"
+    },
+    {
+      "id": "crt_locktable",
+      "va": "0x00507940",
+      "size": "0x00000120",
+      "struct_type": "LIBCMT _locktable[36]",
+      "callsite_va": "0x001A12CE",
+      "ordinal": 0,
+      "reason": "LIBCMT _mtinitlocks/_mtterm table (36 x 8-byte entries) holding host/guest heap-allocated RTL_CRITICAL_SECTION pointers (0x0093xxxx in xemu vs 0x00D4xxxx on host)"
+    },
+    {
+      "id": "xpp_usb_ktimer_1",
+      "va": "0x0088BE00",
+      "size": "0x00000028",
+      "struct_type": "KTIMER",
+      "callsite_va": "0x003CC228",
+      "ordinal": 113,
+      "reason": "XPP USB polling KTIMER initialized via KeInitializeTimerEx (ord 113) and armed via KeSetTimer (0x003CD58B, ord 149); stores live kernel timer list pointers and DueTime"
+    },
+    {
+      "id": "xpp_usb_ktimer_2",
+      "va": "0x0088BEA0",
+      "size": "0x00000028",
+      "struct_type": "KTIMER",
+      "callsite_va": "0x003CD404",
+      "ordinal": 113,
+      "reason": "XPP USB device KTIMER initialized via KeInitializeTimerEx (ord 113) at esi+0x70 (esi=0x0088BE30); stores live kernel timer list pointers and DueTime"
+    },
+    {
+      "id": "xpp_usb_ktimer_3",
+      "va": "0x0088BFA0",
+      "size": "0x00000028",
+      "struct_type": "KTIMER",
+      "callsite_va": "0x003CC9AA",
+      "ordinal": 113,
+      "reason": "XPP USB KTIMER initialized via KeInitializeTimerEx (ord 113); stores live kernel timer list pointers and DueTime"
+    },
+    {
+      "id": "xapi_ktimer",
+      "va": "0x0088C140",
+      "size": "0x00000028",
+      "struct_type": "KTIMER",
+      "callsite_va": "0x001951DA",
+      "ordinal": 113,
+      "reason": "XAPI KTIMER initialized via KeInitializeTimerEx (ord 113) and armed via KeSetTimer (0x001951A2, ord 149); stores live kernel timer list pointers and DueTime"
+    }
   ]
 }

@@ -337,6 +337,10 @@ void xbox_DispatchGateLeave(void)
 
 /* A bit per XBOX_IRQ_* line. */
 static volatile LONG s_irq_pending;
+/* The CLI owner holds an extra gate entry through the STI shadow. */
+static volatile LONG s_cli_held;
+static XBOX_THREAD_LOCAL int t_cli_held;
+enum { XBOX_EFLAGS_IF = 1u << 9 };
 static void (*volatile s_irq_run[XBOX_IRQ_LINES])(void);
 static uint64_t s_irq_post_ns[XBOX_IRQ_LINES]; /* when the bit went up */
 static XBOX_THREAD_LOCAL int t_in_isr;
@@ -544,7 +548,7 @@ static void dpc_run_here(void)
 {
     IrqRegs saved;
 
-    if (!xbox_DpcPending() || !t_guest_thread || t_in_dpc || t_in_isr)
+    if (!xbox_DpcPending() || !t_guest_thread || t_in_dpc || t_in_isr || t_cli_held)
         return;
     if (!xbox_DpcOnRaise())
         return;
@@ -627,11 +631,35 @@ void xbox_IrqSafePoint(void)
         return;
     if (!t_gate_depth)
         return;
-    if (t_in_isr || g_current_irql > DISPATCH_LEVEL) {
+    if (t_cli_held || t_in_isr || g_current_irql > DISPATCH_LEVEL) {
         InterlockedIncrement(&s_irq_points_refused);
         return;
     }
     irq_run_pending();
+}
+
+void xbox_Cli(void)
+{
+    if (xbox_DispatchGateOn() && !t_cli_held) {
+        gate_enter();
+        t_cli_held = 1;
+        InterlockedExchange(&s_cli_held, 1);
+    }
+    g_eflags &= ~(uint32_t)XBOX_EFLAGS_IF;
+}
+
+void xbox_Sti(void)
+{
+    g_eflags |= XBOX_EFLAGS_IF;
+}
+
+void xbox_EndStiShadow(void)
+{
+    if (t_cli_held) {
+        t_cli_held = 0;
+        InterlockedExchange(&s_cli_held, 0);
+        xbox_DispatchGateLeave();
+    }
 }
 
 /* After a full release: a post that landed between the release's safe point
@@ -657,7 +685,7 @@ static void irq_release_point(void)
     LONG pending = InterlockedCompareExchange(&s_irq_pending, 0, 0);
 
     if ((!pending && !(t_guest_thread && xbox_DpcPending()))
-        || t_in_isr || g_current_irql > DISPATCH_LEVEL)
+        || t_cli_held || t_in_isr || g_current_irql > DISPATCH_LEVEL)
         return;
     if (!gate_try())
         return;                         /* the new holder has it now */
@@ -752,7 +780,7 @@ int xbox_IrqPost(int line)
         return XBOX_IRQ_POSTED;
     }
     irq_wait_check(now);
-    if (s_irq_force && (was & bit) && now - s_irq_post_ns[line] >= s_irq_wait_ns
+    if (s_irq_force && !s_cli_held && (was & bit) && now - s_irq_post_ns[line] >= s_irq_wait_ns
         && (InterlockedAnd(&s_irq_pending, ~bit) & bit)) {
         InterlockedIncrement(&s_irq.forced[line]);
         return XBOX_IRQ_UNGATED;

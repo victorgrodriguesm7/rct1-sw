@@ -30,6 +30,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def hash_region(data, exclusions):
+    if not exclusions:
+        return sha(data)
+    digest = hashlib.sha256()
+    pos = 0
+    view = memoryview(data)
+    for off, size in exclusions:
+        if off > pos:
+            digest.update(view[pos:off])
+        pos = off + size
+    if pos < len(view):
+        digest.update(view[pos:])
+    return digest.hexdigest()
+
+
 class Plan:
     def __init__(self, name):
         self.name = name
@@ -64,6 +79,32 @@ class Plan:
             self.regions[key] = (va, size)
             cursor += size
         require(len(self.regions) == 7 and cursor == 0x89FAF0, "Wrong DATASEG extent")
+        self.exclusions = []
+        self.region_exclusions = {key: [] for key in self.regions}
+        seen_ids = set()
+        for obj in ram.get("excluded_kernel_objects", []):
+            for req in ("id", "va", "size", "struct_type", "callsite_va", "ordinal", "reason"):
+                require(req in obj, f"Excluded kernel object missing {req}")
+            oid = obj["id"]
+            require(oid not in seen_ids, f"Duplicate excluded kernel object {oid}")
+            seen_ids.add(oid)
+            ova = int(obj["va"], 16)
+            osize = int(obj["size"], 16)
+            int(obj["callsite_va"], 16)
+            require(type(obj["ordinal"]) is int and osize > 0, f"Invalid excluded object {oid}")
+            matched = None
+            for key, (rva, rsize) in self.regions.items():
+                if ova >= rva and ova + osize <= rva + rsize:
+                    matched = (key, ova - rva)
+                    break
+            require(matched is not None, f"Excluded object {oid} outside hashed regions")
+            self.exclusions.append((ova, osize))
+            self.region_exclusions[matched[0]].append((matched[1], osize))
+        self.exclusions.sort()
+        for a, b in zip(self.exclusions, self.exclusions[1:]):
+            require(a[0] + a[1] <= b[0], "Overlapping excluded kernel objects")
+        for key in self.region_exclusions:
+            self.region_exclusions[key].sort()
         script = scenario["input_script"]
         require(script == f"config/oracle/{name}.input.json", f"{name}: no validated input script")
         raw = (ROOT / script).read_bytes()
@@ -81,9 +122,10 @@ class Plan:
         require(self.steps[0]["tick"] == 0 and int(self.steps[0]["payload"], 16) == 0,
                 "Expected neutral initial input")
         require(int(self.steps[-1]["payload"], 16) == 0, "Expected idle input")
+        regions_payload = dict(regions=self.regions, excluded_kernel_objects=self.exclusions)
         self.metadata = dict(scenario_id=name, xbe_sha256=self.xbe_sha,
                              input_sha256=sha(raw), rtc_epoch_utc=self.epoch,
-                             regions_sha256=sha(json.dumps(self.regions, sort_keys=True).encode()),
+                             regions_sha256=sha(json.dumps(regions_payload, sort_keys=True).encode()),
                              boundary_va=f"0x{BOUNDARY:08X}", oracle_tool="xemu")
 
     def reference(self):
@@ -107,6 +149,9 @@ class Plan:
             print(step["tick"], step["payload"])
         for key, (va, size) in self.regions.items():
             print(key, f"{va:x}", f"{size:x}")
+        print(len(self.exclusions))
+        for va, size in self.exclusions:
+            print(f"{va:x}", f"{size:x}")
         for i, tick in enumerate(self.ticks):
             print(tick)
             if checks:

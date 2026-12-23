@@ -12,11 +12,14 @@
 #include <xbox/xboxrecomp.h>
 #include <usb_gamepad.h>
 
-enum { REGIONS = 7, CHECKPOINTS = 4, MAX_STEPS = 256 };
+enum { REGIONS = 7, CHECKPOINTS = 4, MAX_STEPS = 256, MAX_EXCLUSIONS = 128 };
 typedef struct {
     uint32_t va, size;
     char id[64];
 } Region;
+typedef struct {
+    uint32_t va, size;
+} Exclusion;
 typedef struct {
     uint32_t tick;
     char sha[REGIONS][65];
@@ -27,14 +30,19 @@ typedef struct {
 } Step;
 
 static Region regions[REGIONS];
+static Exclusion exclusions[MAX_EXCLUSIONS];
 static Checkpoint points[CHECKPOINTS];
 static Step steps[MAX_STEPS];
-static unsigned step_count, next_point, next_tick, start_tick;
+static unsigned step_count, exclusion_count, next_point, next_tick, start_tick;
 static volatile LONG pad_step;
 static const char *scenario;
 static bool probe, forest;
 static BCRYPT_ALG_HANDLE sha256;
 extern ptrdiff_t g_xbox_mem_offset;
+extern RECOMP_TLS uint32_t g_esp;
+extern RECOMP_TLS uint32_t g_esi;
+extern volatile uint32_t g_icall_trace[16];
+extern volatile uint32_t g_icall_trace_idx;
 
 static bool digest(const void *data, size_t size, char hex[65])
 {
@@ -45,6 +53,49 @@ static bool digest(const void *data, size_t size, char hex[65])
     for (unsigned i = 0; i < sizeof(hash); ++i)
         sprintf(hex + 2 * i, "%02x", hash[i]);
     return true;
+}
+
+static bool digest_region(const Region *r, const uint8_t *data, char hex[65])
+{
+    BCRYPT_HASH_HANDLE hash_handle = NULL;
+    unsigned char hash[32];
+    uint32_t pos = 0;
+    if (BCryptCreateHash(sha256, &hash_handle, NULL, 0, NULL, 0, 0) < 0)
+        return false;
+    for (unsigned i = 0; i < exclusion_count; ++i) {
+        uint32_t eva = exclusions[i].va;
+        uint32_t esize = exclusions[i].size;
+        if (eva < r->va || eva + esize > r->va + r->size)
+            continue;
+        uint32_t off = eva - r->va;
+        if (off > pos &&
+            BCryptHashData(hash_handle, (PUCHAR)(data + pos), (ULONG)(off - pos), 0) < 0) {
+            BCryptDestroyHash(hash_handle);
+            return false;
+        }
+        pos = off + esize;
+    }
+    if (pos < r->size &&
+        BCryptHashData(hash_handle, (PUCHAR)(data + pos), (ULONG)(r->size - pos), 0) < 0) {
+        BCryptDestroyHash(hash_handle);
+        return false;
+    }
+    bool ok = BCryptFinishHash(hash_handle, hash, sizeof(hash), 0) >= 0;
+    BCryptDestroyHash(hash_handle);
+    if (!ok)
+        return false;
+    for (unsigned i = 0; i < sizeof(hash); ++i)
+        sprintf(hex + 2 * i, "%02x", hash[i]);
+    return true;
+}
+
+static bool is_excluded(uint32_t va)
+{
+    for (unsigned i = 0; i < exclusion_count; ++i) {
+        if (va >= exclusions[i].va && va < exclusions[i].va + exclusions[i].size)
+            return true;
+    }
+    return false;
 }
 
 static void replay(int pad, uint8_t *payload)
@@ -75,6 +126,14 @@ static bool read_plan(FILE *f, const char *actual)
         Region *r = &regions[i];
         if (fscanf(f, "%63s %x %x", r->id, &r->va, &r->size) != 3 ||
             !r->size || r->va < 0x10000 || (uint64_t)r->va + r->size > 0x04000000)
+            return false;
+    }
+    if (fscanf(f, "%u", &exclusion_count) != 1 || exclusion_count > MAX_EXCLUSIONS)
+        return false;
+    for (unsigned i = 0; i < exclusion_count; ++i) {
+        if (fscanf(f, "%x %x", &exclusions[i].va, &exclusions[i].size) != 2 ||
+            !exclusions[i].size || exclusions[i].va < 0x10000 ||
+            (uint64_t)exclusions[i].va + exclusions[i].size > 0x04000000)
             return false;
     }
     for (unsigned i = 0; i < CHECKPOINTS; ++i) {
@@ -121,7 +180,17 @@ void verify_fault(const char *kind, uint32_t va)
 {
     /* Returning from an unresolved tail jump can unbalance the guest stack. */
     if (scenario) {
-        fprintf(stderr, "guest fault=%s va=0x%08X boundaries=%u\n", kind, va, next_tick);
+        uint32_t ret = g_esp >= 0x10000u && g_esp <= 0x03FFFFFCu
+            ? *(const uint32_t *)(g_xbox_mem_offset + g_esp) : 0;
+        fprintf(stderr, "guest fault=%s va=0x%08X boundaries=%u esp=0x%08X stack_top=0x%08X\n",
+                kind, va, next_tick, g_esp, ret);
+        fprintf(stderr, "fault ESI=%08X window_end=%08X\n",
+                g_esi, *(const uint32_t *)(g_xbox_mem_offset + 0x008884ACu));
+        fprintf(stderr, "window callback VAs=%08X,%08X\n",
+                *(const uint32_t *)(g_xbox_mem_offset + 0x008876E8u),
+                *(const uint32_t *)(g_xbox_mem_offset + 0x00887870u));
+        for (unsigned i = 16; i; --i)
+            fprintf(stderr, "recent call %08X\n", g_icall_trace[(g_icall_trace_idx - i) & 15]);
         _exit(4);
     }
 }
@@ -135,9 +204,9 @@ static void diff_snapshot(const Region *r, const uint8_t *data, const char *expe
         return;
     uint8_t *ref = malloc(r->size);
     if (ref && fread(ref, 1, r->size, f) == r->size && fgetc(f) == EOF &&
-        digest(ref, r->size, hex) && !strcmp(hex, expected)) {
+        digest_region(r, ref, hex) && !strcmp(hex, expected)) {
         for (unsigned i = 0; i < r->size; ++i) {
-            if (ref[i] != data[i]) {
+            if (!is_excluded(r->va + i) && ref[i] != data[i]) {
                 fprintf(stderr, "first difference offset=0x%X va=0x%08X\n", i, r->va + i);
                 break;
             }
@@ -163,6 +232,16 @@ void recomp_call_profile_hit(uint32_t va)
     }
     if ((unsigned)pad_step < step_count && steps[pad_step].tick == tick)
         InterlockedIncrement(&pad_step);
+    if (getenv("RCT1SW_PAD_DIAGNOSTIC") && forest && tick >= 88 && tick <= 270) {
+        uint32_t active = *(const uint32_t *)(ram + 0x00888638u);
+        uint32_t port = *(const uint32_t *)(ram + 0x0089E0C0u);
+        uint32_t selected = *(const uint32_t *)(ram + 0x00506E04u);
+        uint32_t report = port && port < 0x83FFFFE0u
+            ? *(const uint8_t *)(ram + port + 20) : 0;
+        fprintf(stderr, "[PAD-DIAG] tick=%u active=%u port=%08X selected=%08X report=%02X delta=%u cursor=(%.1f,%.1f)\n",
+                tick, active, port, selected, report, *(const uint32_t *)(ram + 0x0089F130u),
+                *(const float *)(ram + 0x0089DE78u), *(const float *)(ram + 0x0089DE28u));
+    }
 
     Checkpoint *point = &points[next_point];
     if (tick == start_tick + point->tick) {
@@ -176,7 +255,7 @@ void recomp_call_profile_hit(uint32_t va)
             const Region *r = &regions[i];
             const uint8_t *data = ram + r->va;
             char hex[65];
-            if (!digest(data, r->size, hex))
+            if (!digest_region(r, data, hex))
                 _exit(5);
             if (!probe && strcmp(hex, point->sha[i])) {
                 fprintf(stderr, "tick=%u region=%s expected=%s actual=%s\n",

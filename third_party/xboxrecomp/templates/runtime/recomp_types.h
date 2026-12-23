@@ -313,10 +313,11 @@ extern RECOMP_TLS uint32_t g_eflags; /* EFLAGS image: pushfd, popfd, calls */
  * here.
  *
  * recomp_pushfd builds the pushed word from g_eflags, with DF from g_df,
- * which std/cld keep. cli and sti do not update IF (they have no lift that
- * touches it), so a pushfd after them reports the IF of the last popfd image:
- * set, unless the guest popped it clear. */
+ * which std/cld keep. CLI and STI update IF through the interrupt runtime. */
 #define RECOMP_EFL_WRITABLE 0x00247FD5u
+void xbox_Cli(void);
+void xbox_Sti(void);
+void xbox_EndStiShadow(void);
 static inline uint32_t recomp_pushfd(void) {
     return (g_eflags & ~0x400u) | 0x2u | (g_df ? 0x400u : 0u);
 }

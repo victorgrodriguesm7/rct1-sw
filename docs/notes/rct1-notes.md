@@ -265,3 +265,13 @@ verification results.
   `0x003D22A6` for both scenes with OHCI enabled. The boot probe again
   reached all four checkpoints with OHCI off. The final boot xemu
   repeat differed on 8 of 28 hashes, starting at `0x0088BE10` at tick 0.
+
+## 2026-12-23 — CLI/STI interrupt shadow, dispatch gate, and contiguous memory isolation (Blocker 1)
+
+- **Milestone / Gate:** M2 / G4, G5, G6 (in progress)
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Addresses:** `0x003D22A6` (`CLI`), `0x003D22B7` (`STI`)
+- **Evidence:** `run_gates.py --tier lift` (G0–G5 PASS, 8,161 G4 vectors, 80 `gen/` files), `test_lifter_interrupt_flag.py` (2/2 tests PASS), `rct1sw.exe --verify boot_to_title` reaching tick=0 with OHCI enabled.
+- **Finding:** Strict verification with OHCI enabled previously stopped at XPP `CLI` (`0x003D22A6`). Modeling `CLI`/`STI` with the x86 STI one-instruction interrupt shadow and integrating `t_cli_held`/`s_cli_held` with the dispatch gate and IRQ safe points allows XPP/OHCI initialization to complete and reach `tick=0` of `boot_to_title`. `RECOMP_CONTIG_AVOID_IMAGE=1` and `RECOMP_DISPATCH_GATE=1` are enabled in `src/boot/main.c`.
+- **Action / Fix:** Lifted `cli`/`sti` + STI shadow in `third_party/xboxrecomp/tools/recomp/lifter.py`; integrated `t_cli_held`/`s_cli_held` in `kernel_hal.c`, `kernel.h`, `recomp_types.h`, and `tests/irq_safe_points/test_main.c`; enabled `RECOMP_CONTIG_AVOID_IMAGE=1` and `RECOMP_DISPATCH_GATE=1` in `src/boot/main.c`; added fault stack/window diagnostics and `RCT1SW_PAD_DIAGNOSTIC` in `src/boot/verify.c`.
+- **Verification:** `python tools/gates/run_gates.py --tier lift` (6/6 PASS), `.venv\Scripts\python.exe -m unittest third_party.xboxrecomp.tools.recomp.test_lifter_interrupt_flag` (2/2 PASS). With OHCI enabled, `boot_to_title` reaches tick=0 and hits Blocker 2 (`va=0x00506964`, `HAL_SHUTDOWN_REGISTRATION+8`).

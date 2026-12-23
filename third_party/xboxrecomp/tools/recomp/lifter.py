@@ -1768,6 +1768,8 @@ class Lifter:
             return ["esp = ebp;", "POP32(esp, ebp); /* leave */"]
         if m in ("cld", "std"):
             return [f"g_df = {0 if m == 'cld' else 1}; /* {m} */"]
+        if m in ("cli", "sti"):
+            return ["xbox_Cli();" if m == "cli" else "xbox_Sti();"]
         if m == "lahf":
             return ["/* lahf - load AH from flags (used in FPU compare idiom) */"]
         if m == "sahf":
@@ -4452,6 +4454,21 @@ def lift_basic_block(lifter, bb, flag_state=None):
             stmts.extend(publish_flags(
                 (last_flag_setter, last_flag_ops) if last_flag_setter else None,
                 "flags across call boundary"))
+
+        if curr.mnemonic == "sti":
+            # IF becomes visible immediately, but the instruction after STI
+            # still runs before any pending maskable interrupt can enter.
+            following = insns[i + 1] if i + 1 < len(insns) else None
+            if (following is None or following.address != curr.address + curr.size
+                    or following.mnemonic not in ("mov", "push", "nop")):
+                stmts.extend(lifter._unimplemented(curr, "sti shadow"))
+                i += 1
+                continue
+            stmts.extend(lifter.lift_instruction(curr))
+            stmts.extend(lifter.lift_instruction(following))
+            stmts.append("xbox_EndStiShadow();")
+            i += 2
+            continue
 
         # Try cmp/test + jcc pattern first (2-instruction match)
         match = (None if i + 1 < len(insns)
