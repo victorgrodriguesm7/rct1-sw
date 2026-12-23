@@ -70,7 +70,9 @@ def verify_xbe_hash(xbe_path: Path) -> str:
 def prepare_seed_array(out_path: Path) -> Path:
     """Unwrap config/seed_functions.json into the array format tools.disasm expects."""
     data = json.loads(SEEDS_CONFIG.read_text(encoding="utf-8"))
-    seeds = data.get("seeds", [])
+    # Explicit byte ranges may share a tail with a discovered function.
+    # Lift these separately with the same pipeline on clean and incremental builds.
+    seeds = [row for row in data["seeds"] if "end" not in row]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(seeds, indent=2) + "\n", encoding="utf-8")
     return out_path
@@ -113,9 +115,14 @@ def main() -> int:
     parser.add_argument("--xbe", type=Path, default=DEFAULT_XBE, help="Path to rct_american.xbe")
     parser.add_argument("--split", type=int, default=200, help="Functions per generated C file (default: 200)")
     parser.add_argument("--skip-disasm", action="store_true", help="Skip disasm/func_id/abi_analysis if cached")
+    parser.add_argument("--relift-chunk", action="append", type=int, default=[],
+                        help="With --add-seeds, retranslate a complete numbered base chunk")
+    parser.add_argument("--add-seeds", action="store_true", help="Lift bounded indirect entries against a verified build")
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose pipeline output")
     args = parser.parse_args()
 
+    if args.relift_chunk and not args.add_seeds:
+        parser.error("--relift-chunk requires --add-seeds")
     xbe_path = args.xbe.resolve()
     if not xbe_path.is_file():
         print(f"ERROR: XBE not found at {xbe_path}", file=sys.stderr)
@@ -134,6 +141,14 @@ def main() -> int:
     recomp_out = PIPELINE_DIR / "recomp"
     for d in (GEN_DIR, disasm_dir, func_id_dir, abi_dir, recomp_out):
         d.mkdir(parents=True, exist_ok=True)
+
+    if args.add_seeds:
+        if Path(py).resolve() != Path(sys.executable).resolve():
+            return subprocess.call([py, str(Path(__file__).resolve()), *sys.argv[1:]])
+        from lift_seeds import add_seeds
+        add_seeds(TOOLKIT_DIR, GEN_DIR, xbe_path, xbe_sha, SEEDS_CONFIG, args.relift_chunk)
+        write_regen_manifest(xbe_sha)
+        return 0
 
     seeds_arr = prepare_seed_array(PIPELINE_DIR / "seeds.json")
 
@@ -232,6 +247,9 @@ def main() -> int:
     )
 
     mpath = write_regen_manifest(xbe_sha)
+    if any("end" in row for row in json.loads(SEEDS_CONFIG.read_text(encoding="utf-8"))["seeds"]):
+        run_step("bounded seeds", [py, str(Path(__file__).resolve()), "--xbe",
+                                   str(xbe_path), "--add-seeds"], env)
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
     print(f"[regen] Wrote {manifest['file_count']} generated C/H files; manifest at {mpath.relative_to(REPO_ROOT)}")
     return 0

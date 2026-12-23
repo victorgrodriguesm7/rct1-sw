@@ -21,6 +21,265 @@
     {
       "start": "0x0003664B",
       "note": "Indirect call table [0x00036128+12] called at 0x001F28F5 (call dword ptr [ebp*4+0x36128]); Capstone verified: mov dword ptr [0x54e3a4], 0; movsx bp, ah"
+    },
+    {
+      "start": "0x003CBF1C",
+      "note": "Headless boot ICALL #314 (XPP init). Capstone decoded 0x003CBF1C..0x003CC028 through ret 4, including the device creation call via thunk 0x003D37D8."
+    },
+    {
+      "start": "0x00024116",
+      "end": "0x00024119",
+      "note": "Tick 0 ICALL return 0x001887B6. EDX at 0x00022B25 passed to 0x0018B406. Capstone covered through ret at 0x00024118."
+    },
+    {
+      "start": "0x00024119",
+      "end": "0x00024123",
+      "note": "Tick 0 ICALL return 0x0018B578. EBP at 0x00022B2A passed to 0x0018B406. Capstone covered through ret at 0x00024122, conditional tail to 0x00035539."
+    },
+    {
+      "start": "0x0025596A",
+      "end": "0x0025596C",
+      "note": "CODESEG pointer at 0x0025593C in table group reached via tick 0 ICALL 0x00255BE2. Capstone decoded all 2 bytes through ret at 0x0025596B."
+    },
+    {
+      "start": "0x0025596C",
+      "end": "0x00255AA7",
+      "note": "CODESEG pointer at 0x0025594C in table group reached via tick 0 ICALL 0x00255BE2. Capstone decoded all 315 bytes through ret at 0x00255AA6."
+    },
+    {
+      "start": "0x00255AA7",
+      "end": "0x00255BE2",
+      "note": "CODESEG pointer at 0x00255950 in table group reached via tick 0 ICALL 0x00255BE2. Capstone decoded all 315 bytes through ret at 0x00255BE1."
+    },
+    {
+      "start": "0x00255BE2",
+      "end": "0x00255D1D",
+      "note": "CODESEG pointer at 0x00255954 in table group reached via tick 0 ICALL 0x00255BE2. Capstone decoded all 315 bytes through ret at 0x00255D1C."
+    },
+    {
+      "start": "0x00255D1D",
+      "end": "0x00255E58",
+      "note": "CODESEG pointer at 0x00255958 in table group reached via tick 0 ICALL 0x00255BE2. Capstone decoded all 315 bytes through ret at 0x00255E57."
+    },
+    {
+      "start": "0x0017B305",
+      "end": "0x0017BC4E",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 2377 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017B34D",
+      "end": "0x0017BC4E",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 2305 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017BC4E",
+      "end": "0x0017BEFA",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 684 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017BEFA",
+      "end": "0x0017C204",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 778 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017C204",
+      "end": "0x0017C464",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 608 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017C464",
+      "end": "0x0017C653",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 495 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017C653",
+      "end": "0x0017C8D8",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 645 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0017C8D8",
+      "end": "0x0017C9E6",
+      "note": "Indirect call at 0x0017B16A via 0x00409474, reached 0x0017B34D at boundary 1. Capstone covered 270 bytes including dispatch via 0x0040962C."
+    },
+    {
+      "start": "0x0023D740",
+      "end": "0x0023D928",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x0023D730. Capstone verified 91 instructions across 488 bytes."
+    },
+    {
+      "start": "0x0023D928",
+      "end": "0x0023DB17",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x0023D734. Capstone verified 94 instructions across 495 bytes."
+    },
+    {
+      "start": "0x0023DB17",
+      "end": "0x0023DD38",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x0023D738. Capstone verified 107 instructions across 545 bytes."
+    },
+    {
+      "start": "0x0023DD38",
+      "end": "0x0023DF20",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x0023D73C. Capstone verified 91 instructions across 488 bytes."
+    },
+    {
+      "start": "0x00257D18",
+      "end": "0x00257DD4",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x00257C64. Capstone verified 34 instructions across 188 bytes."
+    },
+    {
+      "start": "0x0028E0E8",
+      "end": "0x0028E1AC",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x0028AA18. Capstone verified 39 instructions across 196 bytes."
+    },
+    {
+      "start": "0x002C8D9C",
+      "end": "0x002C8EA5",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8830. Capstone verified 47 instructions across 265 bytes."
+    },
+    {
+      "start": "0x002C8EA5",
+      "end": "0x002C8EC2",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8828. Capstone verified 7 instructions across 29 bytes."
+    },
+    {
+      "start": "0x002C8F8B",
+      "end": "0x002C90B6",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8824. Capstone verified 54 instructions across 299 bytes."
+    },
+    {
+      "start": "0x002D4EB4",
+      "end": "0x002D4EBB",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002B6324. Capstone verified 1 instruction across 7 bytes."
+    },
+    {
+      "start": "0x002DA27C",
+      "end": "0x002DA416",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002D7E4C. Capstone verified 79 instructions across 410 bytes."
+    },
+    {
+      "start": "0x002DA416",
+      "end": "0x002DA5B0",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002D7E48. Capstone verified 79 instructions across 410 bytes."
+    },
+    {
+      "start": "0x002DA5B0",
+      "end": "0x002DA74A",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002D7E40. Capstone verified 79 instructions across 410 bytes."
+    },
+    {
+      "start": "0x002DA74A",
+      "end": "0x002DA7CB",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002D7E44. Capstone verified 20 instructions across 129 bytes."
+    },
+    {
+      "start": "0x002DA7CB",
+      "end": "0x002DA952",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002D7E3C. Capstone verified 75 instructions across 391 bytes."
+    },
+    {
+      "start": "0x002DDABC",
+      "end": "0x002DDB2A",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DDAAC. Capstone verified 16 instructions across 110 bytes."
+    },
+    {
+      "start": "0x002DDB2A",
+      "end": "0x002DDCC4",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DDAB0. Capstone verified 79 instructions across 410 bytes."
+    },
+    {
+      "start": "0x002DDCC4",
+      "end": "0x002DDD45",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DDAB4. Capstone verified 20 instructions across 129 bytes."
+    },
+    {
+      "start": "0x002DDD45",
+      "end": "0x002DDDB3",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DDAB8. Capstone verified 16 instructions across 110 bytes."
+    },
+    {
+      "start": "0x002DE5DC",
+      "end": "0x002DE64A",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DE5CC. Capstone verified 16 instructions across 110 bytes."
+    },
+    {
+      "start": "0x002DE64A",
+      "end": "0x002DE7E4",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DE5D0. Capstone verified 79 instructions across 410 bytes."
+    },
+    {
+      "start": "0x002DE7E4",
+      "end": "0x002DE865",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DE5D4. Capstone verified 20 instructions across 129 bytes."
+    },
+    {
+      "start": "0x002DE865",
+      "end": "0x002DE8D3",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002DE5D8. Capstone verified 16 instructions across 110 bytes."
+    },
+    {
+      "start": "0x002E7494",
+      "end": "0x002E749B",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002B64C4. Capstone verified 1 instruction across 7 bytes."
+    },
+    {
+      "start": "0x002E9D14",
+      "end": "0x002E9D1B",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002B645C. Capstone verified 1 instruction across 7 bytes."
+    },
+    {
+      "start": "0x002E9D8C",
+      "end": "0x002E9FE5",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002E9D6C. Capstone verified 115 instructions across 601 bytes."
+    },
+    {
+      "start": "0x002EB4BC",
+      "end": "0x002EB4C3",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002B6480. Capstone verified 1 instruction across 7 bytes."
+    },
+    {
+      "start": "0x002EB50C",
+      "end": "0x002EB769",
+      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002E9CE8. Capstone verified 116 instructions across 605 bytes."
+    },
+    {
+      "start": "0x0017DFA8",
+      "end": "0x0017E16E",
+      "note": "xemu TCG block at indirect target of 0x0017DCC9 via slot 0x0017DF54. Capstone decoded all 98 instructions with shared exit 0x0017FD80."
+    },
+    {
+      "start": "0x0017F10C",
+      "end": "0x0017F2A6",
+      "note": "xemu TCG block at indirect target of 0x0017DCC9 via slot 0x0017DF6C. Capstone decoded all 107 instructions with shared exit 0x0017FD80."
+    },
+    {
+      "start": "0x0017F3AC",
+      "end": "0x0017F4AC",
+      "note": "xemu TCG block at indirect target of 0x0017DCC9 via slot 0x0017DF84. Capstone decoded all 61 instructions with shared exit 0x0017FD80."
+    },
+    {
+      "start": "0x0017F38C",
+      "end": "0x0017F391",
+      "note": "Shared tail reached from branch 0x0017F47E in table 0x0017DF54. Capstone decoded the complete 5-byte terminator."
+    },
+    {
+      "start": "0x0017FD80",
+      "end": "0x0017FD81",
+      "note": "Shared tail reached from branch 0x0017F191 in table 0x0017DF54. Capstone decoded the complete 1-byte terminator."
+    },
+    {
+      "start": "0x001726F2",
+      "end": "0x001726FC",
+      "note": "Indexed jump at 0x001726D1, slot 0x001726DC. The probe reached missing target 0x001726F2 after 325 boundaries. Capstone covered the entire range through the shared tail at 0x0017270E."
+    },
+    {
+      "start": "0x001726FC",
+      "end": "0x00172706",
+      "note": "Indexed jump at 0x001726D1, slot 0x001726E0. The probe reached missing target 0x001726F2 after 325 boundaries. Capstone covered the entire range through the shared tail at 0x0017270E."
+    },
+    {
+      "start": "0x00172706",
+      "end": "0x0017272E",
+      "note": "Indexed jump at 0x001726D1, slot 0x001726E4. The probe reached missing target 0x001726F2 after 325 boundaries. Capstone covered the entire range through the shared tail at 0x0017270E."
     }
   ]
 }

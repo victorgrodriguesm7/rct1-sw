@@ -78,8 +78,13 @@ def main() -> int:
             errors.append(f"seeds[{i}]: duplicate seed {start}")
         seen_seeds.add(start.lower())
         va = int(start, 16)
-        if exec_ranges and not any(lo <= va < hi for lo, hi in exec_ranges):
-            errors.append(f"seeds[{i}]: {start} is outside executable sections of primary target")
+        end = s.get("end")
+        if end is not None and (not isinstance(end, str) or not HEX_ADDR_RE.fullmatch(end)):
+            errors.append(f"seeds[{i}]: invalid end VA {end!r}")
+            continue
+        limit = int(end, 16) if end else va + 1
+        if limit <= va or not any(lo <= va < limit <= hi for lo, hi in exec_ranges):
+            errors.append(f"seeds[{i}]: invalid extent in executable sections of primary target")
 
     # Verify every sub_XXXXXXXX override in src/overrides/ is registered
     ov_dir = REPO_ROOT / "src" / "overrides"

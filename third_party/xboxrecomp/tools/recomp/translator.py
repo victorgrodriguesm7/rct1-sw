@@ -3925,6 +3925,26 @@ class BatchTranslator:
 
         return all_stats
 
+    def write_chunk(self, c_path, ci, chunk, header_name="recomp_funcs.h"):
+        """Emit one complete translation unit with the split build's format."""
+        c_lines = [
+            "/**",
+            f" * {_config.banner_name(getattr(self, 'title', None))}"
+            f" - Recompiled code chunk {ci}",
+            f" * Functions: {len(chunk)} "
+            f"(0x{chunk[0][0]:08X} - 0x{chunk[-1][0]:08X})",
+            " */",
+            "",
+            "#define RECOMP_GENERATED_CODE",
+            f'#include "{header_name}"',
+            '#include <math.h>',
+            "",
+        ]
+        for addr, name, code in chunk:
+            c_lines.append(code)
+
+        write_if_changed(c_path, "\n".join(c_lines))
+
     def translate_batch_split(self, func_list, output_dir, chunk_size=1000,
                               header_name="recomp_funcs.h",
                               prefix="recomp", verbose=False, manual=None):
@@ -4132,23 +4152,7 @@ class BatchTranslator:
 
         for ci, chunk in enumerate(chunks):
             c_path = os.path.join(output_dir, f"{prefix}_{ci:04d}.c")
-            c_lines = [
-                "/**",
-                f" * {_config.banner_name(getattr(self, 'title', None))}"
-                f" - Recompiled code chunk {ci}",
-                f" * Functions: {len(chunk)} "
-                f"(0x{chunk[0][0]:08X} - 0x{chunk[-1][0]:08X})",
-                " */",
-                "",
-                "#define RECOMP_GENERATED_CODE",
-                f'#include "{header_name}"',
-                '#include <math.h>',
-                "",
-            ]
-            for addr, name, code in chunk:
-                c_lines.append(code)
-
-            write_if_changed(c_path, "\n".join(c_lines))
+            self.write_chunk(c_path, ci, chunk, header_name)
             generated_files.append(c_path)
 
             if verbose:
