@@ -90,6 +90,7 @@ class Operand:
     # Xbox -- it is how a title reaches the TIB -- but dropping the prefix put
     # fs:[0] at linear address 0, which is also where a null pointer lands.
     mem_seg: str = None
+    imm_width: int = 0  # effective operand size, not the encoded immediate length
 
 
 @dataclass
@@ -129,7 +130,7 @@ def _init_reg_names(cs):
 def _parse_operand(cs, cs_op, insn_obj):
     """Convert a Capstone operand to our Operand dataclass."""
     if cs_op.type == CS_OP_IMM:
-        return Operand(type="imm", imm=cs_op.imm & 0xFFFFFFFF)
+        return Operand(type="imm", imm=cs_op.imm & 0xFFFFFFFF, imm_width=cs_op.size)
     elif cs_op.type == CS_OP_MEM:
         base = _reg_names.get(cs_op.mem.base) if cs_op.mem.base else None
         index = _reg_names.get(cs_op.mem.index) if cs_op.mem.index else None

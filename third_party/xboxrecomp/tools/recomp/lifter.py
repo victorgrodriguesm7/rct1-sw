@@ -332,7 +332,9 @@ _WORD_REGS = frozenset(("ax", "bx", "cx", "dx", "si", "di", "bp", "sp"))
 
 
 def _is_word_operand(op):
-    """A 16-bit push/pop operand: a word register or a word memory slot."""
+    """Use the stack operand width even when PUSH sign-extends imm8."""
+    if op.type == "imm":
+        return op.imm_width == 2
     if op.type == "reg":
         return op.reg in _WORD_REGS
     return op.type == "mem" and op.mem_size == 2

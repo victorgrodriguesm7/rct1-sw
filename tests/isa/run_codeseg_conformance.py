@@ -271,6 +271,26 @@ times (0x0780 - ($ - $$)) db 0x90
 ecx_loop:
     counter_probe a32, loop
 times (0x0800 - ($ - $$)) db 0x90
+word_immediate_pair:
+    push eax
+    push strict word 0x1357
+    push strict word 0x00ff
+    pop bx
+    pop dx
+    pop eax
+    xor eax, ebx
+    add eax, edx
+    ret
+times (0x0880 - ($ - $$)) db 0x90
+short_immediate_pair:
+    push strict dword -1
+    push word -1
+    push word 7
+    pop eax
+    pop ebx
+    xor eax, ebx
+    ret
+times (0x0900 - ($ - $$)) db 0x90
 """
 
     func_specs = [
@@ -289,6 +309,8 @@ times (0x0800 - ($ - $$)) db 0x90
         (BASE_VA + 0x0680, BASE_VA + 0x0700, "sub_00100680"),
         (BASE_VA + 0x0700, BASE_VA + 0x0780, "sub_00100700"),
         (BASE_VA + 0x0780, BASE_VA + 0x0800, "sub_00100780"),
+        (BASE_VA + 0x0800, BASE_VA + 0x0880, "sub_00100800"),
+        (BASE_VA + 0x0880, BASE_VA + 0x0900, "sub_00100880"),
     ]
 
     with tempfile.TemporaryDirectory(prefix="rct1_codeseg_b_") as workdir:
@@ -462,6 +484,8 @@ int main(void) {{
         {{ "cx_loope",           0x{BASE_VA + 0x0680:08X}u, sub_00100680 }},
         {{ "cx_loopne",          0x{BASE_VA + 0x0700:08X}u, sub_00100700 }},
         {{ "ecx_loop",           0x{BASE_VA + 0x0780:08X}u, sub_00100780 }},
+        {{ "push_imm16",         0x{BASE_VA + 0x0800:08X}u, sub_00100800 }},
+        {{ "push_imm8_word",     0x{BASE_VA + 0x0880:08X}u, sub_00100880 }},
     }};
 
     static const uint32_t vecs[][2] = {{
