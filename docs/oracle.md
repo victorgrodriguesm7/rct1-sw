@@ -118,3 +118,57 @@ mode (M2) that:
 | `save_and_reload` | Save park to `UDATA`, reload save, verify RAM digest matches pre-save checkpoint | M4 |
 | `audio_park_ambient` | 15-second audio capture in active park with rides + peeps + music | M4 |
 | `enhancement_ab_off` | Re-run `forest_frontiers_idle` with all enhancements built in but toggled OFF (bit-exact to M2 golden) | M5 |
+
+## Running the Windows M2 harness
+
+Run at the repository root with Python on PATH, a Release build and the
+local pinned disc and extracted XBE. Use a disposable xemu profile with
+a clean HDD, local EEPROM, absolute paths, muted audio and a single
+neutral controller bound to port 1. Keep keyboard input idle if using a
+keyboard binding. The capture launches its own process with a temporary
+config, disk snapshot, fixed RTC base and loopback-only GDB/QMP sockets.
+It checks both input file hashes before launching.
+
+```powershell
+python tools/oracle/xemu_capture.py boot_to_title --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --snapshots
+python tools/oracle/xemu_capture.py forest_frontiers_idle --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --snapshots
+python tools/oracle/xemu_capture.py boot_to_title --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --check
+build/Release/rct1sw.exe --verify boot_to_title
+build/Release/rct1sw.exe --verify forest_frontiers_idle
+python tools/gates/run_gates.py --tier oracle
+```
+
+Capture replaces a golden only after the entire run succeeds. Optional
+`--snapshots` writes diagnostic RAM under `work/oracle_out/`. Use
+`--check` to measure xemu repeatability without replacing either file
+set. A local snapshot is used for a byte offset only if its hash matches
+the selected golden. A fixed RTC base alone does not guarantee identical
+device timing. All seven regions are compared in full.
+
+A tick is entry to the helper at `0x00195790` from `0x00011010`, before
+incrementing the guest counter. Both counters must agree at every stop.
+Input events are absolute main-loop ticks and hold an 18-byte XID report
+until the next event. The xemu driver feeds the report at the XPP copy
+after checking its caller, length and controller handle. The PC feeds
+reports via the virtual USB controller. Boot stays neutral. The park
+script finishes navigation before its relative tick zero at entry 270.
+The xemu driver checks the scenario file and park name at each checkpoint.
+The host's `--probe` mode is diagnostic. The boot probe can run without
+OHCI. Both verification scenarios and the park probe enable OHCI.
+
+### Indirect callbacks during M2
+
+Use `--check --trace-blocks` to keep a private TCG log under
+`work/oracle_out/<scenario>.tcg`. TCG block starts can also be ordinary
+branch targets. Before registering a missing callback, locate the call or
+pointer slot and disassemble the entire candidate including shared exits.
+
+For a bounded entry, record the start, exclusive end and evidence in
+`config/seed_functions.json`. With a verified base build,
+`python tools/regen.py --add-seeds` regenerates all bounded callbacks
+and the dispatch table. Rebuild the executable afterwards. This mode
+checks the base manifest and refuses changes to the unbounded seeds.
+For a targeted lifter experiment, `--relift-chunk N` also rebuilds a
+whole translation unit. Use a full `python tools/regen.py` after changes
+to the base analysis or ABI. It uses the same bounded lift as its last
+stage. Both paths keep the generated C under `gen/`.

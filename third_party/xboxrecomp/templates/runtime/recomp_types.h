@@ -1548,7 +1548,14 @@ void recomp_abi_violation_log(uint32_t va, uint32_t ebx0, uint32_t esi0,
  * keeps the counts (a project defines recomp_call_profile_hit). Diffing the counts
  * of two situations shows which functions one of them runs and the other does not. */
 void recomp_call_profile_hit(uint32_t va);
+#ifdef RECOMP_CALL_PROFILE_VA
+#define RECOMP_ABI_CALL(va, fn) do { \
+    if ((va) == RECOMP_CALL_PROFILE_VA) recomp_call_profile_hit(va); \
+    (fn)(); \
+} while (0)
+#else
 #define RECOMP_ABI_CALL(va, fn) do { recomp_call_profile_hit(va); (fn)(); } while(0)
+#endif
 #else
 #define RECOMP_ABI_CALL(va, fn) (fn)()
 #endif

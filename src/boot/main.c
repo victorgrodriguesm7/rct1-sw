@@ -1,5 +1,5 @@
 /**
- * rct1-sw — PC host boot harness (M1 minimal build & init verification).
+ * rct1-sw — headless PC host boot harness.
  *
  * Target: RollerCoaster Tycoon (Original Xbox, Title ID 4947002E, XDK 1.0.5233)
  * Primary XBE: rct_american.xbe (base 0x00010000, retail entry 0x001910C2)
@@ -14,10 +14,13 @@
 #include <string.h>
 
 #include <xbox/xboxrecomp.h>
+#include <ohci.h>
+#include "verify.h"
 
 #define RCT1_ENTRY_VA   0x001910C2u
 #define RCT1_XBE_PATH   "work\\Rollercoaster Tycoon\\rct_american.xbe"
 #define RCT1_GAME_DIR   "work\\Rollercoaster Tycoon"
+#define RCT1_SAVE_DIR   "work\\partitions"
 
 /* Global guest CPU state defined in xbox_memory_layout.c */
 extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
@@ -29,6 +32,10 @@ extern ptrdiff_t g_xbox_mem_offset;
 extern int recomp_dispatch_init(void);
 extern void xbe_entry_point(void);
 extern void xbox_path_init(const char *game_dir, const char *save_dir);
+typedef struct MCPXAPUState MCPXAPUState;
+extern MCPXAPUState *g_apu_state;
+extern MCPXAPUState *mcpx_apu_init_standalone(uint8_t *ram);
+extern void mcpx_apu_shutdown(MCPXAPUState *apu);
 
 static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
 {
@@ -69,8 +76,9 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
         if (xbox_VehMmioFault(ep))
             return EXCEPTION_CONTINUE_EXECUTION;
 
-        fprintf(stderr, "[CRASH] Access violation at RIP=0x%llX fault=0x%llX (%s)\n",
+        fprintf(stderr, "[CRASH] Access violation at RIP=0x%llX base=%p fault=0x%llX (%s)\n",
                 (unsigned long long)ep->ContextRecord->Rip,
+                (void *)GetModuleHandleW(NULL),
                 (unsigned long long)fault_addr,
                 ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read");
         fprintf(stderr, "  eax=%08X ecx=%08X edx=%08X esp=%08X ebx=%08X esi=%08X edi=%08X\n",
@@ -85,6 +93,8 @@ int main(int argc, char **argv)
     const char *xbe_path = RCT1_XBE_PATH;
     const char *game_dir = RCT1_GAME_DIR;
     bool dry_run = false;
+    const char *scenario = NULL;
+    bool probe = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--dry-run") == 0) {
@@ -93,6 +103,12 @@ int main(int argc, char **argv)
             xbe_path = argv[++i];
         } else if (strcmp(argv[i], "--game-dir") == 0 && i + 1 < argc) {
             game_dir = argv[++i];
+        } else if (argc == 3 && (!strcmp(argv[i], "--verify") || !strcmp(argv[i], "--probe"))) {
+            probe = !strcmp(argv[i], "--probe");
+            scenario = argv[++i];
+        } else {
+            fprintf(stderr, "Usage: rct1sw [--dry-run | --verify ID | --probe ID | --xbe FILE --game-dir DIR]\n");
+            return 2;
         }
     }
 
@@ -119,6 +135,21 @@ int main(int argc, char **argv)
     if (!load_xbe(xbe_path, &xbe_data, &xbe_size))
         return 1;
 
+    if (scenario && !verify_init(scenario, probe, xbe_data, xbe_size)) {
+        free(xbe_data);
+        return 2;
+    }
+    /* These toolkit options must be set before the memory and IRQ threads start. */
+    _putenv_s("RECOMP_XBE_STACK", "1");
+    _putenv_s("RECOMP_HEAP_RECLAIM", "1");
+    _putenv_s("RECOMP_TITLE_KEVENTS", "1");
+    _putenv_s("RECOMP_VBLANK", "paced");
+    if (scenario && (!probe || !strcmp(scenario, "forest_frontiers_idle")))
+        _putenv_s("RECOMP_USB", "1");
+    _putenv_s("RECOMP_AC97_READY", "1");
+    _putenv_s("RECOMP_MUTE", "1");
+    _putenv_s("RECOMP_SAVE_DIR", "");
+
     if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
         fprintf(stderr, "[BOOT] xbox_MemoryLayoutInit failed\n");
         free(xbe_data);
@@ -126,9 +157,26 @@ int main(int argc, char **argv)
     }
     g_xbox_mem_offset = xbox_GetMemoryOffset();
 
+    /* Headless GPU completion. XDK polls the fence through the device
+     * pointer at 0x003AD501 and again in the loop at 0x003AD600. */
+    if (xbox_Nv2aMirrorFence(0x003B5E48u, 0x2Cu, 0x30u) < 0) {
+        fprintf(stderr, "[BOOT] Cannot register NV2A completion fence\n");
+        xbox_MemoryLayoutShutdown();
+        free(xbe_data);
+        return 1;
+    }
+
+    g_apu_state = mcpx_apu_init_standalone((uint8_t *)xbox_GetMemoryBase());
+    if (!g_apu_state) {
+        fprintf(stderr, "[BOOT] APU initialization failed\n");
+        xbox_MemoryLayoutShutdown();
+        free(xbe_data);
+        return 1;
+    }
     xbox_kernel_init();
-    xbox_path_init(game_dir, NULL);
+    xbox_path_init(game_dir, RCT1_SAVE_DIR);
     xbox_kernel_bridge_init();
+    xbox_OhciInit();
     g_esp = XBOX_STACK_TOP;
 
     if (!recomp_dispatch_init())
@@ -141,7 +189,9 @@ int main(int argc, char **argv)
     xbe_entry_point();
 
     xbox_kernel_shutdown();
+    if (g_apu_state)
+        mcpx_apu_shutdown(g_apu_state);
     xbox_MemoryLayoutShutdown();
     free(xbe_data);
-    return 0;
+    return scenario ? 1 : 0; /* Returning before the final checkpoint fails. */
 }

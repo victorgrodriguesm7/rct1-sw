@@ -129,3 +129,139 @@ verification results.
 - **Verification:** `python tools/gates/run_gates.py --tier lift` — 6/6 gates PASS:
   - G4: 8,090 silicon vectors, 0 mismatches (`cases=7526`, `corpus=211`, `xbe=23fn/173vec`, `codeseg=180`).
   - G5: 78 `gen/` files SHA-256 verified against `gen/.regen_manifest.json`, `build/Release/rct1sw.exe --dry-run` OK.
+
+## 2026-12-22 — Address-size override on LOOP in the retail boot path
+
+- **Milestone / Gate:** M2 / G4
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Addresses:** `0x0005AAFE`, `0x0005AB15`, `0x0005AB29`
+- **Evidence:** Capstone decoded 16-bit address size at both loop sites.
+  Before regeneration the lifted code decremented all of ECX. The boot
+  trace after GAME.CFG showed writes escaping the buffer and an invalid
+  indirect target at `0xFE00FFFF`.
+- **Action / Fix:** Preserve the high half of ECX and branch on the low
+  half for address-size 16 in LOOP, LOOPE and LOOPNE. Leave flags in place.
+- **Verification:** `tests/isa/run_codeseg_conformance.py` compared 229
+  native x86 vectors with zero mismatches, including 44 across the three
+  CX forms and an ECX control. Regeneration emitted the CX test at both
+  failing sites.
+
+## 2026-12-22 — Headless boot, device waits and memory budget
+
+- **Milestone / Gate:** M2 / G5, G6
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Evidence:** The first missing XPP dispatch was call 314 at return
+  `0x003CC26D`. Capstone covered `[0x003CBF1C,0x003CC028)` including
+  device creation through thunk `0x003D37D8`. The D3D wait at `0x003A914D`
+  failed without title events. `0x003AD501` and `0x003AD600` access the
+  device at `0x003B5E48` with fence fields +0x2C and +0x30. The AC97
+  poll at `0x003A4452` reads `0xFEC00130`.
+- **Finding:** Allocation/free at `0x003A8AF3` and `0x003A8D0B` retained
+  freed buffers with reclamation off. Even with reclamation, a 40,984,848
+  byte request exceeded the 49,086,464 byte heap with 10,913,840 bytes
+  used. A null destination damaged the low-memory thread state observed
+  via `FS:[0x20]` at `0x4020`, followed by a fault at `0x00194889`.
+- **Action / Fix:** Seed XPP and enable the toolkit's headless fence,
+  event, USB, muted APU, paced vblank and reclamation paths. The opt-in
+  stack budget reserves the XBE commit at header offset `0x130` (64 KiB)
+  plus 16 worker slices of 256 KiB. Keep RAM at 64 MiB. Include the TIB
+  in watchdog diagnostics. Use local work partitions.
+- **Verification:** `tools/regen.py` processed 14,411 functions and generated
+  78 files. The boot trace passed the CSG1 allocation and reached GAME.CFG.
+  A reclamation trace reached 26,640 allocations and 26,608 frees.
+
+## 2026-12-22 — Independent xemu M2 checkpoints and repeatability
+
+- **Milestone / Gate:** M2 / G6 (open)
+- **Target:** `rct_american.xbe` (`f572a3cf...`), xemu 0.8.141
+- **Evidence:** Disassembly of the `0x00011010` call, helper entry at
+  `0x00195790`, return at `0x00011015` and counters at `0x0089F440`
+  and `0x0050AE08`. XPP `[0x003CCD60,0x003CCDCC)` copies the 18-byte
+  report at `0x003CCDB1`. Callers return to `0x00197ADB` and `0x00198A63`
+  with handles at `0x0089E0C0` and `0x00506E04`. The park objective
+  window appeared by tick 270. Scenario file and park name at
+  `0x005024A4` and `0x006F6978` confirmed it at all four checkpoints.
+- **Action / Fix:** Added GDB/QMP capture, XID inputs, host verification
+  and G6. Captured the disc on a private copy of the small standalone
+  xemu HDD in snapshot mode. Boot and park use the same profile.
+- **Verification:** 301 and 871 consecutive boundary stops respectively,
+  including 600 idle intervals after park load. Both files contain
+  4 checkpoints × 7 SHA-256 digests. A separate boot `--check` run
+  differed on 20 of 28 digests. At tick zero only two regions differed,
+  first at `0x00507998` and `0x0088BE10`. The first host difference
+  was earlier at `0x00506964`. Call `0x001919B8` passes `0x0050695C`
+  to thunk `0x003D36C4` (ordinal 47, HalRegisterShutdownNotification).
+  The bridge drops the registration. The reference contains a kernel
+  pointer at +8. These are diagnostic captures, pending deterministic
+  replay. No pointer, time or device fields are masked.
+
+## 2026-12-23 — Bounded callbacks from retail execution
+
+- **Milestone / Gate:** M2 / G3, G5, G6
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Evidence:** The host registered 73 unresolved calls during its first
+  interval. Pointers at `0x00022B25` and `0x00022B2A` led to
+  `0x00024116` and `0x00024119`. A subsequent missed target
+  `0x00255BE2` came from `0x00255954` and repeatedly skipped a stack
+  pop. The table at `0x00409474` called from `0x0017B16A` contained
+  17 distinct targets, eight absent. Shared exits at `0x0017F38C`
+  and `0x0017FD80` were also needed for the table at `0x0017DF54`.
+- **Action / Fix:** Make unresolved callbacks fatal immediately in
+  verification and probe modes. Use xemu's local TCG translation log
+  to locate candidate starts and corroborate them with pointer slots
+  and complete Capstone decodes. Lift bounded ranges with the toolkit
+  and regenerate its dispatch table without touching existing functions.
+- **Verification:** The repeated xemu traces covered all 28 additional
+  CODESEG table candidates including `0x0028E0E8`. The traced boot and
+  park repeats differed on 19 and 16 of 28 digests respectively. The
+  first difference for traced boot at tick zero was `0x0088BE10` in
+  the timer at `0x0088BE00` passed to KeSetTimer at `0x003CD58B`
+  (thunk `0x003D3740`, ordinal 149). The first park difference was
+  `0x004D750A`. These runs used the same disk and RTC settings.
+
+## 2026-12-23 — Operand-size override on immediate PUSH
+
+- **Milestone / Gate:** M2 / G4, G6
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Evidence:** After lifting 48 bounded callbacks, a 120 s probe timed
+  out in `0x000417B7`. The watchdog found ESI equal to `0x00041BE7`,
+  the return site of the call to `0x00045C95` at `0x00041BE2`.
+  Capstone decodes word-sized immediate pushes at `0x00045E9C` and
+  `0x00045EA0`, paired with word pops at `0x00045F12` and `0x00045F14`.
+  Discarding the operand width made both pushes consume four bytes.
+  The unmatched four bytes moved the return address into ESI.
+- **Action / Fix:** Retain the effective immediate width from Capstone,
+  including a sign-extended short immediate. Reuse the word push emitter.
+- **Verification:** The x86 silicon suite reproduced 22 mismatches across
+  251 vectors before the fix and zero across 251 after the fix. The
+  independent boot experiment with `-icount shift=1,sleep=off` still
+  differed on 7 of 28 digests. Keep that experiment separate from
+  the captured references.
+
+## 2026-12-23 — Windows probe reaches 300 ticks and exposes the USB interrupt gap
+
+- **Milestone / Gate:** M2 / G4, G5, G6 (open)
+- **Target:** `rct_american.xbe` (`f572a3cf...`)
+- **Evidence:** After regenerating the affected chunk and the 48
+  bounded entries, the headless boot probe reached ticks 0, 60, 150,
+  and 300 with seven regions per checkpoint. That run had OHCI off.
+  The park run without OHCI reached 325 sequential boundaries while
+  loading SC45. It then reached a missing case at `0x001726F2` from
+  the jump at `0x001726D1`, table `0x001726D8`.
+- **Action / Fix:** Register the three missing table cases and call
+  `xbox_OhciInit` in the PC boot harness. Require the correct scenario
+  filename and park name in the park probe.
+- **Verification:** The generated dispatcher has 14,462 entries,
+  including 51 bounded callback entries. With OHCI active, the driver
+  reached operational state, enabled the periodic list, and claimed an
+  interrupt before the first game tick. Strict verification stopped at
+  XPP `CLI` at `0x003D22A6`. The matching `STI` is at `0x003D22B7`.
+  These instructions must be modeled together with interrupt delivery
+  before claiming controller replay on the PC.
+
+- **Gate result:** `run_gates.py --tier oracle` passed G0 through G5.
+  G4 compared 8,139 native x86 vectors with zero mismatches, including
+  251 CODESEG vectors. G5 verified 80 generated files. G6 stopped at
+  `0x003D22A6` for both scenes with OHCI enabled. The boot probe again
+  reached all four checkpoints with OHCI off. The final boot xemu
+  repeat differed on 8 of 28 hashes, starting at `0x0088BE10` at tick 0.

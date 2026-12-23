@@ -6,19 +6,19 @@
     {
       "id": "boot_to_title",
       "milestone": "M2",
-      "status": "planned",
+      "status": "captured_unverified",
       "description": "Boot rct_american.xbe to title screen attract loop and advance 300 ticks with zero pad input.",
       "checkpoint_ticks": [0, 60, 150, 300],
-      "input_script": "",
+      "input_script": "config/oracle/boot_to_title.input.json",
       "golden_file": "tests/golden/boot_to_title.golden.json"
     },
     {
       "id": "forest_frontiers_idle",
       "milestone": "M2",
-      "status": "planned",
+      "status": "captured_unverified",
       "description": "Load first scenario (sc0.sc4) and advance 600 ticks with zero player input.",
       "checkpoint_ticks": [0, 100, 300, 600],
-      "input_script": "TBD_IN_M2",
+      "input_script": "config/oracle/forest_frontiers_idle.input.json",
       "golden_file": "tests/golden/forest_frontiers_idle.golden.json"
     },
     {

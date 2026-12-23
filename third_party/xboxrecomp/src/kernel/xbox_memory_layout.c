@@ -2169,7 +2169,9 @@ static unsigned  s_watchdog_secs;
 static int peek_readable(uint32_t va)
 {
     struct { const void *mapped; uint32_t base; uint64_t size; } win[] = {
-        { g_memory_base,   XBOX_BASE_ADDRESS, (uint64_t)g_memory_size },
+        /* The TIB precedes the image. Exclude the null guard page. */
+        { g_memory_base,   XBOX_TIB_MAIN, g_memory_size > XBOX_TIB_MAIN
+                                          ? g_memory_size - XBOX_TIB_MAIN : 0 },
         { g_contig_memory, XBOX_CONTIG_BASE,  XBOX_CONTIG_SIZE },
         { g_nv2a_memory,   XBOX_NV2A_BASE,    XBOX_NV2A_SIZE },
         { g_mcpx_memory,   XBOX_MCPX_BASE,    XBOX_MCPX_SIZE },
@@ -3204,6 +3206,16 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
         uint32_t avail = top > stack_base ? top - stack_base : 0;
         uint32_t stack_size = 8 * MB;
 
+        /* Keep the interrupt/worker slices below the title stack. A fixed
+         * 8 MiB reservation can starve a large single retail allocation. */
+        if (getenv("RECOMP_XBE_STACK") && xbe && xbe_size >= 0x134) {
+            uint32_t commit;
+            memcpy(&commit, xbe + 0x130, sizeof(commit));
+            if (commit && commit <= 4 * MB)
+                stack_size = XBOX_WORKER_STACK_COUNT * XBOX_WORKER_STACK_SIZE
+                           + ((commit + 0xFFFFu) & ~0xFFFFu);
+        }
+
         if (avail < 2 * MB) {
             fprintf(stderr,
                     "  ERROR: the title image ends at 0x%08X; with the toolkit "
@@ -3212,7 +3224,7 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
                     g_xbox_image_hi, region, avail / 1024, top);
             return FALSE;
         }
-        if (avail - stack_size < 16 * MB) {
+        if (avail < stack_size + 16 * MB) {
             stack_size = avail > 17 * MB ? (avail - 16 * MB) & ~0xFFFFu : 1 * MB;
             if (stack_size < 1 * MB) stack_size = 1 * MB;
         }

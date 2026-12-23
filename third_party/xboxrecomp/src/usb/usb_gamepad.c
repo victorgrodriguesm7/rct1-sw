@@ -803,11 +803,13 @@ static void pad_movie_apply(int pad, uint8_t *out)
     }
 }
 
+void (*usb_gamepad_replay)(int pad, uint8_t *payload);
+
 int usb_gamepad_report(int pad, uint8_t *out, int max)
 {
     XBOX_INPUT_STATE state;
     const XBOX_GAMEPAD *g;
-    uint8_t synth = synthetic_buttons();
+    uint8_t synth;
     int i;
 
     if (max < 20)
@@ -815,6 +817,11 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
     memset(out, 0, 20);
     out[0] = 0;
     out[1] = 20;
+    if (usb_gamepad_replay) {
+        usb_gamepad_replay(pad, out + 2);
+        return 20;
+    }
+    synth = synthetic_buttons();
 
     /* A disconnected host pad is not an error here: the device is present on
      * the bus either way, it just reports nothing pressed. */

@@ -1086,6 +1086,13 @@ static LONGLONG s_time_anchor_100ns;
 static LONGLONG s_time_anchor_counts;
 static LONGLONG s_time_freq_counts;
 static INIT_ONCE s_time_once = INIT_ONCE_STATIC_INIT;
+static LONGLONG s_rtc_base;
+
+/* Set once before launching any guest threads. The unit is FILETIME. */
+void xbox_SetRtcEpoch(uint64_t epoch)
+{
+    s_rtc_base = (LONGLONG)epoch;
+}
 
 static BOOL CALLBACK anchor_system_time(PINIT_ONCE once, PVOID param, PVOID *ctx)
 {
@@ -1093,10 +1100,12 @@ static BOOL CALLBACK anchor_system_time(PINIT_ONCE once, PVOID param, PVOID *ctx
     LARGE_INTEGER f, now;
     (void)once; (void)param; (void)ctx;
     QueryPerformanceFrequency(&f);
-    GetSystemTimeAsFileTime(&ft);
+    if (!s_rtc_base)
+        GetSystemTimeAsFileTime(&ft);
     QueryPerformanceCounter(&now);
     s_time_freq_counts = f.QuadPart ? f.QuadPart : 1;
-    s_time_anchor_100ns = ((LONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+    s_time_anchor_100ns = s_rtc_base ? s_rtc_base :
+        ((LONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
     s_time_anchor_counts = now.QuadPart;
     return TRUE;
 }

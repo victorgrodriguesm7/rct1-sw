@@ -55,7 +55,7 @@
       "name": "Headless Simulation Oracle Parity",
       "tier": "oracle",
       "min_milestone": "M2",
-      "command": null,
+      "command": ["python", "tools/gates/check_oracle.py"],
       "description": "Runs headless --verify against committed tests/golden/ SHA-256 RAM digests (0 divergences)."
     },
     {

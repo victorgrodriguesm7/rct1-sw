@@ -25,6 +25,8 @@ if(NOT RECOMP_GEN_SOURCES)
 endif()
 
 add_library(rct1_gen STATIC ${RECOMP_GEN_SOURCES})
+# Observe the call at 0x00011010 before the XDK tick counter increments.
+target_compile_definitions(rct1_gen PRIVATE RECOMP_CALL_PROFILE=1 RECOMP_CALL_PROFILE_VA=0x00195790u)
 target_include_directories(rct1_gen PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/gen
     ${XBOXRECOMP_DIR}/templates/runtime
@@ -48,6 +50,7 @@ endif()
 # ── PC host executable ──────────────────────────────────────────────────────
 set(RCT1SW_SOURCES
     src/boot/main.c
+    src/boot/verify.c
     src/overrides/recomp_manual.c
 )
 
@@ -73,12 +76,13 @@ if(WIN32)
         $<IF:$<BOOL:${MINGW}>,xinput1_4,xinput>
         winmm
         dbghelp
+        bcrypt
     )
 endif()
 
 if(MSVC)
     target_compile_options(rct1sw PRIVATE /fp:strict /W3)
-    target_link_options(rct1sw PRIVATE /LARGEADDRESSAWARE)
+    target_link_options(rct1sw PRIVATE /LARGEADDRESSAWARE /MAP)
 else()
     target_compile_options(rct1sw PRIVATE
         -fno-strict-aliasing
