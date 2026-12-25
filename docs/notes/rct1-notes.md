@@ -526,3 +526,23 @@ verification results.
   supplied reference system-page addresses for page acquisition and for
   the 21 page-sized requests. The runtime still needs to route its boot,
   file, thread and device allocations through equivalent pool lifetimes.
+
+## 2026-12-25 — Lifter `bt` carry-flag snapshot after `pop` and UTC timezone parity
+- **Milestone / Gate:** M2 / G4, G5, G6
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `0x0002B0C8`–`0x0002B0E2`, `0x0002B19D`–`0x0002B1B3` (Scenario Select lock-mask check: `bt [edx*4 + 0x505EB0], ebx; pop edx; pop ebx; jc ...`)
+  - `0x0006371E` / `0x004FA0E8` (string lookup LRU cache counter)
+  - `0x00011090`–`0x000110B9` / `0x0088C04C` (`GetLocalTime` hour/minute)
+- **Evidence:**
+  - xemu vs host tick-by-tick trace of `forest_frontiers_idle` (`tick 150..270`): `0x004FA0E8` matched through tick 167 (`2503`), then diverged by `+13` per tick for 19 ticks (`168..186`, total `+247`: `3363` host vs `3116` xemu at park tick 0).
+  - Window state inspection at `0x008879F4 + 0x16C` showed the host hovering locked scenarios `7, 6, 5` while xemu reported `0xFFFF` until row `4` at tick 186.
+  - Generated C in `gen/recomp_0002.c` re-evaluated `MEM32((edx * 4 + 0x505EB0) + ...)` at `jc` after `pop edx; pop ebx` had restored unrelated values into `edx` and `ebx`, instead of reading `_cf`.
+  - `ExQueryNonVolatileSetting(XC_TIMEZONE_BIAS)` read the host Windows local timezone via `GetTimeZoneInformation`, causing `0x0088C04C` (`wHour`) to differ from xemu's fresh UTC EEPROM (`12:00`).
+- **Action / Fix:**
+  - `lifter:` Updated `third_party/xboxrecomp/tools/recomp/lifter.py` and `translator.py` so plain `bt` also publishes and consumes `_cf` rather than re-evaluating operands at the carry consumer; added unit tests in `test_lifter_bt_cf.py` and silicon conformance case `codeseg_bt_pop_jc` in `tests/isa/codeseg_cases.py`.
+  - `kernel:` Added `xbox_IsRtcEpochFixed()` in `kernel_hal.c` / `xbox_memory_layout.h` and zeroed `s_tz` (UTC) in `kernel_xbox.c` when a fixed UTC RTC epoch is active.
+- **Verification:**
+  - `.venv/Scripts/python.exe -m unittest recomp.test_lifter_bt_cf -v`: 7/7 passed.
+  - `python tools/gates/check_conformance.py`: G4 PASS, 0 mismatches across 8,169 vectors (`codeseg=259`).
+  - `RCT1SW_DIFF_ALL=1 build/Release/rct1sw.exe --verify forest_frontiers_idle`: `0x004FA0E8` matched xemu at all 4 checkpoints (`3116`, `3316`, `3716`, `4316`); `data_init_and_core_globals` dropped from 18 diff clusters to **1 single byte** (`0x004D9FC8`); `0x0088C04C` matched xemu (`bss_hot_sim_state` 53 -> 52 clusters).

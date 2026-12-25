@@ -245,6 +245,7 @@ uint32_t xbox_ContiguousInUseBytes(void);
 int xbox_Nv2aMirrorFence(uint32_t device_ptr_va,
                          uint32_t put_off, uint32_t get_ptr_off);
 void xbox_SetRtcEpoch(uint64_t epoch);
+int  xbox_IsRtcEpochFixed(void);
 void xbox_SetVirtualTickCount(uint32_t ms);
 int  xbox_GetVirtualTickInit(uint32_t *out_ms);
 

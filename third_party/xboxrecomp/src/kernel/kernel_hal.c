@@ -1122,6 +1122,11 @@ void xbox_SetRtcEpoch(uint64_t epoch)
     s_rtc_base = (LONGLONG)epoch;
 }
 
+int xbox_IsRtcEpochFixed(void)
+{
+    return s_rtc_base != 0;
+}
+
 static BOOL CALLBACK anchor_system_time(PINIT_ONCE once, PVOID param, PVOID *ctx)
 {
     FILETIME ft;

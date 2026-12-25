@@ -10,6 +10,7 @@
  */
 
 #include "kernel.h"
+#include "xbox_memory_layout.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -174,6 +175,12 @@ static void tz_init(void)
     if (done)
         return;
     done = 1;
+    if (xbox_IsRtcEpochFixed()) {
+        /* Deterministic UTC oracle run: match a fresh UTC EEPROM (bias 0)
+         * instead of leaking the host machine's local timezone into guest RAM. */
+        memset(&s_tz, 0, sizeof s_tz);
+        return;
+    }
 #ifdef _WIN32
     {
         TIME_ZONE_INFORMATION tzi;
