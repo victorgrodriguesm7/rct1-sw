@@ -242,6 +242,7 @@ extern int xbox_IrqlBlocksInterrupts(void);
 extern int xbox_IrqlEnterInterrupt(int level);
 extern void xbox_IrqlLeaveInterrupt(int saved);
 extern int  xbox_DispatchGateOn(void);
+extern void xbox_DispatchGateEnter(void);
 extern int  xbox_DispatchGateTryEnter(void);
 extern void xbox_DispatchGateLeave(void);
 /* kernel/kernel.h's xbox_Irq* (the device-interrupt post), declared here as
@@ -258,7 +259,11 @@ extern void xbox_IrqNoteUngated(int line);
 #  define APU_TLS __thread
 #endif
 extern APU_TLS uint32_t g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi;
+extern APU_TLS uint32_t g_ebp, g_seh_ebp, g_eflags;
 extern APU_TLS uint32_t g_fs_base;
+
+static volatile int s_apu_virtual_clock;
+static int64_t s_apu_virtual_us;
 
 /* Call the connected service routine while the line is up, from the frame
  * thread, the way the OHCI model delivers USB interrupts (ohci_call_isr):
@@ -1328,7 +1333,7 @@ static void *mcpx_apu_frame_thread(void *arg)
     qemu_mutex_lock(&d->lock);
 
     while (!qatomic_read(&d->exiting)) {
-        if (d->pause_requested && !g_test_tone.active && !g_mixer_active_count) {
+        if ((d->pause_requested || s_apu_virtual_clock) && !g_test_tone.active && !g_mixer_active_count) {
             gap.from_us = 0;
             d->is_idle = true;
             if (xa2_is_active())
@@ -1464,6 +1469,87 @@ static void *mcpx_apu_frame_thread(void *arg)
 
     qemu_mutex_unlock(&d->lock);
     return NULL;
+}
+
+void mcpx_apu_set_virtual_clock(MCPXAPUState *d, int on)
+{
+    if (!d)
+        return;
+    qemu_mutex_lock(&d->lock);
+    s_apu_virtual_clock = on ? 1 : 0;
+    qemu_cond_signal(&d->cond);
+    if (on) {
+        while (!d->is_idle && !qatomic_read(&d->exiting))
+            qemu_cond_wait(&d->idle_cond, &d->lock);
+    }
+    qemu_mutex_unlock(&d->lock);
+}
+
+void mcpx_apu_step_virtual_frames(MCPXAPUState *d, int count)
+{
+    int i;
+    if (!d || count <= 0)
+        return;
+
+    for (i = 0; i < count; i++) {
+        int fire_irq = 0;
+
+        qemu_mutex_lock(&d->lock);
+        mcpx_apu_dsp_ack_poll(d);
+        s_apu_virtual_us += 667;
+        int kind = mcpx_apu_frame_kind(d, s_apu_virtual_us);
+        if (kind == APU_FRAME_RENDER) {
+            se_frame(d);
+        } else if (kind == APU_FRAME_TRAPPED) {
+            apu_irq_stats.fe_trapped_frames++;
+        } else if (kind != APU_FRAME_HELD) {
+            d->ep_frame_div++;
+        }
+
+        {
+            uint32_t sectl = qatomic_read(&d->regs[NV_PAPU_SECTL]);
+            uint32_t ssl = qatomic_read(&d->regs[NV_PAPU_SSL]);
+            d->sample_count += NUM_SAMPLES_PER_FRAME;
+            if (ssl
+                    && d->sample_count >= ssl
+                    && (sectl & NV_PAPU_SECTL_XCNTMODE)
+                           != NV_PAPU_SECTL_XCNTMODE_OFF) {
+                d->sample_count -= ssl;
+                qatomic_or(&d->regs[NV_PAPU_ISTS], NV_PAPU_ISTS_SSLINTSTS);
+                d->set_irq = true;
+            }
+        }
+
+        if (d->set_irq) {
+            update_irq(d);
+            d->set_irq = false;
+        }
+        fire_irq = InterlockedCompareExchange(&s_irq_line, 0, 0) != 0;
+        qemu_mutex_unlock(&d->lock);
+
+        if (fire_irq) {
+            int slot = xbox_worker_stack_alloc();
+            if (slot >= 0) {
+                uint32_t s_eax = g_eax, s_ecx = g_ecx, s_edx = g_edx;
+                uint32_t s_ebx = g_ebx, s_esi = g_esi, s_edi = g_edi;
+                uint32_t s_esp = g_esp, s_ebp = g_ebp;
+                uint32_t s_seh = g_seh_ebp, s_efl = g_eflags;
+                int gated = xbox_DispatchGateOn();
+                if (gated)
+                    xbox_DispatchGateEnter();
+                g_esp = XBOX_WORKER_STACK_TOP(slot);
+                g_eax = g_ecx = g_edx = g_ebx = g_esi = g_edi = 0;
+                apu_call_isr();
+                if (gated)
+                    xbox_DispatchGateLeave();
+                g_eax = s_eax; g_ecx = s_ecx; g_edx = s_edx;
+                g_ebx = s_ebx; g_esi = s_esi; g_edi = s_edi;
+                g_esp = s_esp; g_ebp = s_ebp;
+                g_seh_ebp = s_seh; g_eflags = s_efl;
+                xbox_worker_stack_free(slot);
+            }
+        }
+    }
 }
 
 /* ============================================================

@@ -38,6 +38,10 @@ void mcpx_apu_play_test_tone(MCPXAPUState *d);
  * tap go on as usual. RECOMP_MUTE=1 sets it at start; a port can also use
  * it (say, while its window is in the background). */
 void mcpx_apu_set_device_muted(int on);
+/* Deterministic virtual-clock stepping for headless oracle verification:
+ * parks the real-time frame thread and advances N 32-sample frames per call. */
+void mcpx_apu_set_virtual_clock(MCPXAPUState *d, int on);
+void mcpx_apu_step_virtual_frames(MCPXAPUState *d, int count);
 
 /* ============================================================
  * Software mixer - DirectSound buffer bridge

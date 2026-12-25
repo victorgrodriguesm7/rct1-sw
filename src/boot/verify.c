@@ -12,6 +12,11 @@
 #include <xbox/xboxrecomp.h>
 #include <usb_gamepad.h>
 
+typedef struct MCPXAPUState MCPXAPUState;
+extern MCPXAPUState *g_apu_state;
+extern void mcpx_apu_set_virtual_clock(MCPXAPUState *d, int on);
+extern void mcpx_apu_step_virtual_frames(MCPXAPUState *d, int count);
+
 enum { REGIONS = 7, CHECKPOINTS = 4, MAX_STEPS = 256, MAX_EXCLUSIONS = 128 };
 typedef struct {
     uint32_t va, size;
@@ -247,6 +252,7 @@ void recomp_call_profile_hit(uint32_t va)
         /* The reference pins KeTickCount at this helper's first read. Keep
          * the earlier live clock for boot waits, then pin the initial value. */
         xbox_SetVirtualTickCount(10000u);
+        mcpx_apu_set_virtual_clock(g_apu_state, 1);
         return;
     }
     if (va == 0x00195680u) {
@@ -259,6 +265,8 @@ void recomp_call_profile_hit(uint32_t va)
     }
     if (va != 0x00195790u)
         return;
+    if (next_tick > 0)
+        mcpx_apu_step_virtual_frames(g_apu_state, (next_tick & 1u) ? 38 : 37);
     xbox_SetVirtualTickCount(10000u + next_tick * 25u);
     const uint8_t *ram = (const uint8_t *)g_xbox_mem_offset;
     uint32_t tick = *(const volatile uint32_t *)(ram + 0x0089F440);
