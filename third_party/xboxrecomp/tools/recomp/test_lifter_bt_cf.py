@@ -80,14 +80,15 @@ class BitTestCarryTest(unittest.TestCase):
             with self.subTest(mnemonic=mnemonic):
                 self.assertIn("if (!_cf)", _reg_block(mnemonic, "jae"))
 
-    def test_plain_bt_still_reads_the_bit(self):
-        # bt does not modify, so the re-read is exact and is kept -- otherwise
-        # every function containing a bt would be forced to publish _cf.
+    def test_plain_bt_also_answers_from_the_snapshot(self):
+        # Intervening non-flag-modifying instructions (e.g. pop/mov) between
+        # bt and jb can overwrite bt's operands, so bt must also consume _cf.
         generated = _reg_block("bt", "jb")
-        self.assertIn("(edx >> (eax & 31)) & 1", generated.splitlines()[-1])
+        self.assertIn("if (_cf)", generated)
+        self.assertNotIn(">>", generated.splitlines()[-1])
 
     def test_bit_string_form_also_answers_from_the_snapshot(self):
-        # bts with a memory base and a register offset is the strpbrk shape.
+        # bts/bt with a memory base and a register offset is the strpbrk shape.
         dst = Operand(type="mem", mem_base="esp", mem_index=None,
                       mem_scale=1, mem_disp=0, mem_size=4)
         bit = Instruction(0, 4, "bts", "dword ptr [esp], eax", "0fab0424")
@@ -105,16 +106,31 @@ class BitTestCarryTest(unittest.TestCase):
     def test_the_snapshot_is_actually_emitted_for_these_functions(self):
         # The other half of the bug. Without this, the consumer would name a
         # _cf the translator never published.
-        for mnemonic in ("bts", "btr", "btc"):
+        for mnemonic in ("bt", "bts", "btr", "btc"):
             with self.subTest(mnemonic=mnemonic):
                 self.assertTrue(
                     FunctionTranslator._function_needs_cf(
                         _insns(mnemonic, "jb")),
                     "a carry branch after %s must publish _cf" % mnemonic)
 
-    def test_plain_bt_does_not_force_cf_publication(self):
-        self.assertFalse(
-            FunctionTranslator._function_needs_cf(_insns("bt", "jb")))
+    def test_plain_bt_followed_by_pop_uses_snapshot(self):
+        dst = Operand(type="mem", mem_base=None, mem_index="edx",
+                      mem_scale=4, mem_disp=0x505EB0, mem_size=4)
+        bit = Instruction(0, 7, "bt", "dword ptr [edx*4 + 0x505eb0], ebx", "0fa31c95b05e5000")
+        bit.operands = [dst, Operand(type="reg", reg="ebx")]
+        pop_edx = Instruction(7, 1, "pop", "edx", "5a")
+        pop_edx.operands = [Operand(type="reg", reg="edx")]
+        pop_ebx = Instruction(8, 1, "pop", "ebx", "5b")
+        pop_ebx.operands = [Operand(type="reg", reg="ebx")]
+        branch = Instruction(9, 2, "jb", "0x20", "7215")
+        branch.operands = []
+        lifter = Lifter()
+        lifter.needs_cf = True
+        lifted, _ = lift_basic_block(
+            lifter, BasicBlock(start=0, instructions=[bit, pop_edx, pop_ebx, branch]))
+        generated = "\n".join(lifted)
+        self.assertIn("if (_cf)", generated.splitlines()[-1])
+        self.assertLess(generated.index("_cf = "), generated.index("POP32(esp, edx)"))
 
 
 if __name__ == "__main__":
