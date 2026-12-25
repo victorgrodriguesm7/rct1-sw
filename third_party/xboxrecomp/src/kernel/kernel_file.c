@@ -134,6 +134,9 @@ static int cache_vol_take(HANDLE h, int remove)
  *
  * Both backends set it on a failed open: the Win32 error, or on POSIX the
  * Win32 code its errno corresponds to (NtCreateFile only). */
+extern int xbox_IsRtcEpochFixed(void);
+extern uint64_t xbox_GetRtcEpoch(void);
+
 uint32_t g_xbox_last_file_error;
 
 uint32_t xbox_LastFileError(void)
@@ -624,6 +627,10 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
                     info->FileAttributes = (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                                          ? XBOX_FILE_ATTRIBUTE_DIRECTORY
                                          : XBOX_FILE_ATTRIBUTE_READONLY;
+                } else if (xbox_IsRtcEpochFixed()) {
+                    vt.QuadPart = (LONGLONG)xbox_GetRtcEpoch();
+                    info->CreationTime = info->LastAccessTime =
+                        info->LastWriteTime = info->ChangeTime = vt;
                 }
             }
             IoStatusBlock->Status = STATUS_SUCCESS;
@@ -679,6 +686,10 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
                     info->FileAttributes = (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
                                          ? XBOX_FILE_ATTRIBUTE_DIRECTORY
                                          : XBOX_FILE_ATTRIBUTE_READONLY;
+                } else if (xbox_IsRtcEpochFixed()) {
+                    vt.QuadPart = (LONGLONG)xbox_GetRtcEpoch();
+                    info->CreationTime = info->LastAccessTime =
+                        info->LastWriteTime = info->ChangeTime = vt;
                 }
             }
             IoStatusBlock->Status = STATUS_SUCCESS;
@@ -896,6 +907,12 @@ NTSTATUS __stdcall xbox_NtQueryFullAttributesFile(
     FileInformation->LastWriteTime.LowPart   = fad.ftLastWriteTime.dwLowDateTime;
     FileInformation->LastWriteTime.HighPart  = fad.ftLastWriteTime.dwHighDateTime;
     FileInformation->ChangeTime = FileInformation->LastWriteTime;
+    if (xbox_IsRtcEpochFixed()) {
+        LARGE_INTEGER rt;
+        rt.QuadPart = (LONGLONG)xbox_GetRtcEpoch();
+        FileInformation->CreationTime = FileInformation->LastAccessTime =
+            FileInformation->LastWriteTime = FileInformation->ChangeTime = rt;
+    }
     FileInformation->EndOfFile.QuadPart = ((LONGLONG)fad.nFileSizeHigh << 32) | fad.nFileSizeLow;
     FileInformation->AllocationSize.QuadPart = (FileInformation->EndOfFile.QuadPart + 4095) & ~4095LL;
     FileInformation->FileAttributes = fad.dwFileAttributes;
@@ -1006,6 +1023,21 @@ void xbox_dir_context_drop(HANDLE FileHandle)
     LeaveCriticalSection(&s_dir_cs);
 }
 
+uint32_t xbox_ActiveDirContextCount(void)
+{
+    uint32_t count = 0;
+    if (!s_dir_cs_init)
+        return 0;
+    EnterCriticalSection(&s_dir_cs);
+    for (int i = 0; i < MAX_DIR_CONTEXTS; i++) {
+        if (s_dir_contexts[i].find_handle &&
+            s_dir_contexts[i].find_handle != INVALID_HANDLE_VALUE)
+            count++;
+    }
+    LeaveCriticalSection(&s_dir_cs);
+    return count;
+}
+
 NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine, PVOID ApcContext,
     PXBOX_IO_STATUS_BLOCK IoStatusBlock, PVOID FileInformation, ULONG Length,
@@ -1111,6 +1143,11 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
             entry->LastWriteTime = entry->ChangeTime = s_disc_volume_time;
         entry->FileAttributes = (entry->FileAttributes & XBOX_FILE_ATTRIBUTE_DIRECTORY)
                               ? XBOX_FILE_ATTRIBUTE_DIRECTORY : XBOX_FILE_ATTRIBUTE_READONLY;
+    } else if (xbox_IsRtcEpochFixed()) {
+        LARGE_INTEGER rt;
+        rt.QuadPart = (LONGLONG)xbox_GetRtcEpoch();
+        entry->CreationTime = entry->LastAccessTime =
+            entry->LastWriteTime = entry->ChangeTime = rt;
     }
     entry->FileNameLength = name_len;
     {
@@ -1918,6 +1955,20 @@ void xbox_dir_context_drop(HANDLE FileHandle)
         }
     }
     LeaveCriticalSection(&s_dir_cs);
+}
+
+uint32_t xbox_ActiveDirContextCount(void)
+{
+    uint32_t count = 0;
+    if (!s_dir_cs_init)
+        return 0;
+    EnterCriticalSection(&s_dir_cs);
+    for (int i = 0; i < MAX_DIR_CONTEXTS; i++) {
+        if (s_dir_contexts[i].dir != NULL)
+            count++;
+    }
+    LeaveCriticalSection(&s_dir_cs);
+    return count;
 }
 
 NTSTATUS __stdcall xbox_NtQueryDirectoryFile(

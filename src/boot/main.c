@@ -100,6 +100,7 @@ int main(int argc, char **argv)
     bool probe = false;
     const char *renderer = getenv("RCT1SW_RENDERER");
     const char *dump_frames = NULL;
+    const char *dump_audio = NULL;
     bool vk_validation = getenv("RCT1SW_VK_VALIDATION") != NULL;
 
     for (int i = 1; i < argc; i++) {
@@ -116,11 +117,13 @@ int main(int argc, char **argv)
             renderer = argv[++i];
         } else if (strcmp(argv[i], "--dump-frames") == 0 && i + 1 < argc) {
             dump_frames = argv[++i];
+        } else if (strcmp(argv[i], "--dump-audio") == 0 && i + 1 < argc) {
+            dump_audio = argv[++i];
         } else if (strcmp(argv[i], "--vk-validation") == 0) {
             vk_validation = true;
         } else {
             fprintf(stderr, "Usage: rct1sw [--dry-run | --verify ID | --probe ID] "
-                    "[--renderer vulkan|cpu] [--dump-frames DIR] [--vk-validation] "
+                    "[--renderer vulkan|cpu] [--dump-frames DIR] [--dump-audio WAV] [--vk-validation] "
                     "[--xbe FILE --game-dir DIR]\n");
             return 2;
         }
@@ -152,6 +155,8 @@ int main(int argc, char **argv)
     if (scenario) {
         if (dump_frames)
             verify_set_dump_frames_dir(dump_frames);
+        if (dump_audio)
+            verify_set_dump_audio_path(dump_audio);
         if (!verify_init(scenario, probe, xbe_data, xbe_size, game_dir)) {
             free(xbe_data);
             return 2;
@@ -206,8 +211,10 @@ int main(int argc, char **argv)
         }
     }
     _putenv_s("RECOMP_AC97_READY", "1");
-    _putenv_s("RECOMP_MUTE", "1");
-    _putenv_s("RECOMP_SAVE_DIR", "");
+    if (!interactive && !GetEnvironmentVariableA("RECOMP_MUTE", NULL, 0))
+        _putenv_s("RECOMP_MUTE", "1");
+    if (!GetEnvironmentVariableA("RECOMP_SAVE_DIR", NULL, 0))
+        _putenv_s("RECOMP_SAVE_DIR", "");
 
     if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
         fprintf(stderr, "[BOOT] xbox_MemoryLayoutInit failed\n");

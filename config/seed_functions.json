@@ -137,11 +137,6 @@
       "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8830. Capstone verified 47 instructions across 265 bytes."
     },
     {
-      "start": "0x002C8EA5",
-      "end": "0x002C8EC2",
-      "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8828. Capstone verified 7 instructions across 29 bytes."
-    },
-    {
       "start": "0x002C8F8B",
       "end": "0x002C90B6",
       "note": "xemu 0.8.141 TCG block (boot_to_title,forest_frontiers_idle), CODESEG pointer at 0x002C8824. Capstone verified 54 instructions across 299 bytes."
@@ -405,6 +400,2641 @@
       "start": "0x00026C9E",
       "end": "0x00026CD9",
       "note": "Floating money-effect sprite paint callback referenced at 0x00026C50, reached at boundary 421 on placing Haunted House in ride_build_and_test probe. Capstone decoded all 59 bytes through ret at 0x00026CD8."
+    },
+    {
+      "start": "0x0002BE4D",
+      "end": "0x0002BE6D",
+      "note": "Save-game SV4 rolling checksum routine (0x5530FC..0x74B604 -> [0x74B604]), reached via ICALL from 0x00029514 at boundary 382 during UDATA save in save_and_reload probe. Capstone decoded all 32 bytes through ret at 0x0002BE6C."
+    },
+    {
+      "start": "0x000257D4",
+      "end": "0x000259B1",
+      "note": "In-game Load/Save/Quit prompt action handler, reached via ICALL from 0x0001F83D at boundary 404 on clicking Load Game in save_and_reload probe. Capstone decoded all 477 bytes through ret at 0x000259B0."
+    },
+    {
+      "start": "0x002D7E6C",
+      "end": "0x002D9DB0",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7E74]). Capstone verified 340 insns through 0x002D9DB0."
+    },
+    {
+      "start": "0x002D7E88",
+      "end": "0x002DA25E",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7E90]), reached via ICALL at t=30s of M4 60s live soak test on title attract camera switch. Capstone verified 205 insns through 0x002DA25E."
+    },
+    {
+      "start": "0x002D7EA4",
+      "end": "0x002D969C",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7EAC]). Capstone verified 340 insns through 0x002D969C."
+    },
+    {
+      "start": "0x002D7EC0",
+      "end": "0x002D83E4",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7EC8]). Capstone verified 212 insns through 0x002D83E4."
+    },
+    {
+      "start": "0x002D7EDC",
+      "end": "0x002D8AD6",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7EE4]). Capstone verified 333 insns through 0x002D8AD6."
+    },
+    {
+      "start": "0x002D7EF8",
+      "end": "0x002D8F86",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7F00]). Capstone verified 205 insns through 0x002D8F86."
+    },
+    {
+      "start": "0x002D7F14",
+      "end": "0x002D83E4",
+      "note": "CODESEG track-piece paint rotation dispatcher (sibling to 0x002D7E50; jmp [ebp*4 + 0x002D7F1C]). Capstone verified 212 insns through 0x002D83E4."
+    },
+    {
+      "start": "0x002C77E8",
+      "end": "0x002C7CEF",
+      "note": "CODESEG ride paint rotation dispatcher (sibling to 0x002C77D0), reached via ICALL at t=29s of M4 60s live soak test. Capstone verified 250 insns through 0x002C7CEF."
+    },
+    {
+      "start": "0x002EB494",
+      "end": "0x002EB49B",
+      "note": "CODESEG ride paint rotation jump-table trampoline (jmp [ebp*4 + 0x002EB49C] -> 0x2EB2C1/0x2EB158/0x2EB1AE/0x2EAF90, all already in dispatch), reached via ICALL at t=31s of M4 60s live soak test. Capstone verified 7-byte trampoline."
+    },
+    {
+      "start": "0x002EB4E4",
+      "end": "0x002EC099",
+      "note": "CODESEG ride paint rotation dispatcher (sibling to 0x002EB494). Capstone verified 558 insns through 0x002EC099."
+    },
+    {
+      "start": "0x001B77B4",
+      "end": "0x001B7CA4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001B77BC]). Verified 243 insns cleanly decoded and lifted through 0x001B7CA4."
+    },
+    {
+      "start": "0x001B9280",
+      "end": "0x001B962E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001B9288]). Verified 179 insns cleanly decoded and lifted through 0x001B962E."
+    },
+    {
+      "start": "0x001B9A70",
+      "end": "0x001B9D5F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001B9A78]). Verified 146 insns cleanly decoded and lifted through 0x001B9D5F."
+    },
+    {
+      "start": "0x001BA5EC",
+      "end": "0x001BA8F3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001BA5F4]). Verified 146 insns cleanly decoded and lifted through 0x001BA8F3."
+    },
+    {
+      "start": "0x001BBDF4",
+      "end": "0x001BBDFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001BBDFC]). Verified 1 insns cleanly decoded and lifted through 0x001BBDFB."
+    },
+    {
+      "start": "0x001BBE1C",
+      "end": "0x001BBE23",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001BBE24]). Verified 1 insns cleanly decoded and lifted through 0x001BBE23."
+    },
+    {
+      "start": "0x001BCA90",
+      "end": "0x001BF428",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001BCA98]). Verified 469 insns cleanly decoded and lifted through 0x001BF428."
+    },
+    {
+      "start": "0x001BCAD0",
+      "end": "0x001BF428",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001BCAD8]). Verified 484 insns cleanly decoded and lifted through 0x001BF428."
+    },
+    {
+      "start": "0x001C7298",
+      "end": "0x001C8105",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C72A0]). Verified 161 insns cleanly decoded and lifted through 0x001C8105."
+    },
+    {
+      "start": "0x001C72BC",
+      "end": "0x001C768B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C72C4]). Verified 168 insns cleanly decoded and lifted through 0x001C768B."
+    },
+    {
+      "start": "0x001C8170",
+      "end": "0x001C938A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C8178]). Verified 167 insns cleanly decoded and lifted through 0x001C938A."
+    },
+    {
+      "start": "0x001C8194",
+      "end": "0x001C8532",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C819C]). Verified 167 insns cleanly decoded and lifted through 0x001C8532."
+    },
+    {
+      "start": "0x001C8FEC",
+      "end": "0x001C938A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C8FF4]). Verified 167 insns cleanly decoded and lifted through 0x001C938A."
+    },
+    {
+      "start": "0x001C9E44",
+      "end": "0x001CA1EF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001C9E4C]). Verified 168 insns cleanly decoded and lifted through 0x001CA1EF."
+    },
+    {
+      "start": "0x001CB24C",
+      "end": "0x001CB4DD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001CB254]). Verified 116 insns cleanly decoded and lifted through 0x001CB4DD."
+    },
+    {
+      "start": "0x001CB79C",
+      "end": "0x001CBCD7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001CB7A4]). Verified 244 insns cleanly decoded and lifted through 0x001CBCD7."
+    },
+    {
+      "start": "0x001CD620",
+      "end": "0x001CD864",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001CD628]). Verified 101 insns cleanly decoded and lifted through 0x001CD864."
+    },
+    {
+      "start": "0x001D0864",
+      "end": "0x001D1BCB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D086C]). Verified 200 insns cleanly decoded and lifted through 0x001D1BCB."
+    },
+    {
+      "start": "0x001D088C",
+      "end": "0x001D1BCB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D0894]). Verified 213 insns cleanly decoded and lifted through 0x001D1BCB."
+    },
+    {
+      "start": "0x001D08B4",
+      "end": "0x001D0D73",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D08BC]). Verified 213 insns cleanly decoded and lifted through 0x001D0D73."
+    },
+    {
+      "start": "0x001D1240",
+      "end": "0x001D1247",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1248]). Verified 1 insns cleanly decoded and lifted through 0x001D1247."
+    },
+    {
+      "start": "0x001D1268",
+      "end": "0x001D126F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1270]). Verified 1 insns cleanly decoded and lifted through 0x001D126F."
+    },
+    {
+      "start": "0x001D1290",
+      "end": "0x001D174B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1298]). Verified 212 insns cleanly decoded and lifted through 0x001D174B."
+    },
+    {
+      "start": "0x001D1C4C",
+      "end": "0x001D3CC4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1C54]). Verified 338 insns cleanly decoded and lifted through 0x001D3CC4."
+    },
+    {
+      "start": "0x001D1C8C",
+      "end": "0x001D3CC4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1C94]). Verified 347 insns cleanly decoded and lifted through 0x001D3CC4."
+    },
+    {
+      "start": "0x001D1CCC",
+      "end": "0x001D24A4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D1CD4]). Verified 347 insns cleanly decoded and lifted through 0x001D24A4."
+    },
+    {
+      "start": "0x001D2CC8",
+      "end": "0x001D2CCF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D2CD0]). Verified 1 insns cleanly decoded and lifted through 0x001D2CCF."
+    },
+    {
+      "start": "0x001D2D08",
+      "end": "0x001D2D0F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D2D10]). Verified 1 insns cleanly decoded and lifted through 0x001D2D0F."
+    },
+    {
+      "start": "0x001D2D48",
+      "end": "0x001D351C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D2D50]). Verified 346 insns cleanly decoded and lifted through 0x001D351C."
+    },
+    {
+      "start": "0x001D994C",
+      "end": "0x001DA7E3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D9954]). Verified 125 insns cleanly decoded and lifted through 0x001DA7E3."
+    },
+    {
+      "start": "0x001D9968",
+      "end": "0x001DAA99",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D9970]). Verified 118 insns cleanly decoded and lifted through 0x001DAA99."
+    },
+    {
+      "start": "0x001D9984",
+      "end": "0x001DA50B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D998C]). Verified 125 insns cleanly decoded and lifted through 0x001DA50B."
+    },
+    {
+      "start": "0x001D99A0",
+      "end": "0x001D9CCB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D99A8]). Verified 125 insns cleanly decoded and lifted through 0x001D9CCB."
+    },
+    {
+      "start": "0x001D99BC",
+      "end": "0x001D9F81",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D99C4]). Verified 118 insns cleanly decoded and lifted through 0x001D9F81."
+    },
+    {
+      "start": "0x001D99D8",
+      "end": "0x001DA235",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D99E0]). Verified 118 insns cleanly decoded and lifted through 0x001DA235."
+    },
+    {
+      "start": "0x001D99F4",
+      "end": "0x001D9CCB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001D99FC]). Verified 125 insns cleanly decoded and lifted through 0x001D9CCB."
+    },
+    {
+      "start": "0x001DB05C",
+      "end": "0x001DBF0B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB064]). Verified 125 insns cleanly decoded and lifted through 0x001DBF0B."
+    },
+    {
+      "start": "0x001DB078",
+      "end": "0x001DC1C1",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB080]). Verified 118 insns cleanly decoded and lifted through 0x001DC1C1."
+    },
+    {
+      "start": "0x001DB094",
+      "end": "0x001DBC33",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB09C]). Verified 125 insns cleanly decoded and lifted through 0x001DBC33."
+    },
+    {
+      "start": "0x001DB0B0",
+      "end": "0x001DB3DB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB0B8]). Verified 125 insns cleanly decoded and lifted through 0x001DB3DB."
+    },
+    {
+      "start": "0x001DB0CC",
+      "end": "0x001DB6A9",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB0D4]). Verified 124 insns cleanly decoded and lifted through 0x001DB6A9."
+    },
+    {
+      "start": "0x001DB0E8",
+      "end": "0x001DB95D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB0F0]). Verified 118 insns cleanly decoded and lifted through 0x001DB95D."
+    },
+    {
+      "start": "0x001DB104",
+      "end": "0x001DB3DB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001DB10C]). Verified 125 insns cleanly decoded and lifted through 0x001DB3DB."
+    },
+    {
+      "start": "0x001E8740",
+      "end": "0x001E9AC6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E8748]). Verified 236 insns cleanly decoded and lifted through 0x001E9AC6."
+    },
+    {
+      "start": "0x001E8764",
+      "end": "0x001E8C78",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E876C]). Verified 243 insns cleanly decoded and lifted through 0x001E8C78."
+    },
+    {
+      "start": "0x001E8788",
+      "end": "0x001E8C78",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E8790]). Verified 243 insns cleanly decoded and lifted through 0x001E8C78."
+    },
+    {
+      "start": "0x001E9B10",
+      "end": "0x001EAE96",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E9B18]). Verified 236 insns cleanly decoded and lifted through 0x001EAE96."
+    },
+    {
+      "start": "0x001E9B34",
+      "end": "0x001EA048",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E9B3C]). Verified 243 insns cleanly decoded and lifted through 0x001EA048."
+    },
+    {
+      "start": "0x001E9B58",
+      "end": "0x001EA048",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001E9B60]). Verified 243 insns cleanly decoded and lifted through 0x001EA048."
+    },
+    {
+      "start": "0x001EB628",
+      "end": "0x001EB9D6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001EB630]). Verified 179 insns cleanly decoded and lifted through 0x001EB9D6."
+    },
+    {
+      "start": "0x001EBDB8",
+      "end": "0x001EC166",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001EBDC0]). Verified 179 insns cleanly decoded and lifted through 0x001EC166."
+    },
+    {
+      "start": "0x001EC548",
+      "end": "0x001EC8F6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001EC550]). Verified 179 insns cleanly decoded and lifted through 0x001EC8F6."
+    },
+    {
+      "start": "0x001ECCD8",
+      "end": "0x001ED2F5",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ECCE0]). Verified 139 insns cleanly decoded and lifted through 0x001ED2F5."
+    },
+    {
+      "start": "0x001ECCF0",
+      "end": "0x001ED59F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ECCF8]). Verified 132 insns cleanly decoded and lifted through 0x001ED59F."
+    },
+    {
+      "start": "0x001ECD08",
+      "end": "0x001ED86D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ECD10]). Verified 139 insns cleanly decoded and lifted through 0x001ED86D."
+    },
+    {
+      "start": "0x001ECD20",
+      "end": "0x001ED027",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ECD28]). Verified 146 insns cleanly decoded and lifted through 0x001ED027."
+    },
+    {
+      "start": "0x001ECD38",
+      "end": "0x001ED027",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ECD40]). Verified 146 insns cleanly decoded and lifted through 0x001ED027."
+    },
+    {
+      "start": "0x001ED89C",
+      "end": "0x001EE401",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ED8A4]). Verified 139 insns cleanly decoded and lifted through 0x001EE401."
+    },
+    {
+      "start": "0x001ED8B4",
+      "end": "0x001EDBBB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ED8BC]). Verified 146 insns cleanly decoded and lifted through 0x001EDBBB."
+    },
+    {
+      "start": "0x001ED8CC",
+      "end": "0x001EDBBB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001ED8D4]). Verified 146 insns cleanly decoded and lifted through 0x001EDBBB."
+    },
+    {
+      "start": "0x001F5B8C",
+      "end": "0x001F6C47",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F5B94]). Verified 178 insns cleanly decoded and lifted through 0x001F6C47."
+    },
+    {
+      "start": "0x001F5BB0",
+      "end": "0x001F6019",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F5BB8]). Verified 185 insns cleanly decoded and lifted through 0x001F6019."
+    },
+    {
+      "start": "0x001F5BD4",
+      "end": "0x001F6019",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F5BDC]). Verified 185 insns cleanly decoded and lifted through 0x001F6019."
+    },
+    {
+      "start": "0x001F6C90",
+      "end": "0x001F7E08",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F6C98]). Verified 191 insns cleanly decoded and lifted through 0x001F7E08."
+    },
+    {
+      "start": "0x001F6CB4",
+      "end": "0x001F711D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F6CBC]). Verified 185 insns cleanly decoded and lifted through 0x001F711D."
+    },
+    {
+      "start": "0x001F6CD8",
+      "end": "0x001F711D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F6CE0]). Verified 185 insns cleanly decoded and lifted through 0x001F711D."
+    },
+    {
+      "start": "0x001F7E50",
+      "end": "0x001FA13E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F7E58]). Verified 182 insns cleanly decoded and lifted through 0x001FA13E."
+    },
+    {
+      "start": "0x001F7E74",
+      "end": "0x001F949C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F7E7C]). Verified 190 insns cleanly decoded and lifted through 0x001F949C."
+    },
+    {
+      "start": "0x001F7E98",
+      "end": "0x001F8300",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F7EA0]). Verified 190 insns cleanly decoded and lifted through 0x001F8300."
+    },
+    {
+      "start": "0x001F8FEC",
+      "end": "0x001F8FF3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F8FF4]). Verified 1 insns cleanly decoded and lifted through 0x001F8FF3."
+    },
+    {
+      "start": "0x001F9010",
+      "end": "0x001F9017",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F9018]). Verified 1 insns cleanly decoded and lifted through 0x001F9017."
+    },
+    {
+      "start": "0x001F9034",
+      "end": "0x001F949C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001F903C]). Verified 190 insns cleanly decoded and lifted through 0x001F949C."
+    },
+    {
+      "start": "0x001FA750",
+      "end": "0x001FAA3F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FA758]). Verified 127 insns cleanly decoded and lifted through 0x001FAA3F."
+    },
+    {
+      "start": "0x001FAD60",
+      "end": "0x001FB2BD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FAD68]). Verified 106 insns cleanly decoded and lifted through 0x001FB2BD."
+    },
+    {
+      "start": "0x001FAD78",
+      "end": "0x001FB4EE",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FAD80]). Verified 96 insns cleanly decoded and lifted through 0x001FB4EE."
+    },
+    {
+      "start": "0x001FAD90",
+      "end": "0x001FB75D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FAD98]). Verified 106 insns cleanly decoded and lifted through 0x001FB75D."
+    },
+    {
+      "start": "0x001FADA8",
+      "end": "0x001FB04F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FADB0]). Verified 113 insns cleanly decoded and lifted through 0x001FB04F."
+    },
+    {
+      "start": "0x001FADC0",
+      "end": "0x001FB04F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FADC8]). Verified 113 insns cleanly decoded and lifted through 0x001FB04F."
+    },
+    {
+      "start": "0x001FB78C",
+      "end": "0x001FC1EE",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FB794]). Verified 119 insns cleanly decoded and lifted through 0x001FC1EE."
+    },
+    {
+      "start": "0x001FB7A4",
+      "end": "0x001FBA4B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FB7AC]). Verified 113 insns cleanly decoded and lifted through 0x001FBA4B."
+    },
+    {
+      "start": "0x001FB7BC",
+      "end": "0x001FBA4B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FB7C4]). Verified 113 insns cleanly decoded and lifted through 0x001FBA4B."
+    },
+    {
+      "start": "0x001FC220",
+      "end": "0x001FD2A7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FC228]). Verified 89 insns cleanly decoded and lifted through 0x001FD2A7."
+    },
+    {
+      "start": "0x001FC238",
+      "end": "0x001FCCD1",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FC240]). Verified 97 insns cleanly decoded and lifted through 0x001FCCD1."
+    },
+    {
+      "start": "0x001FCA7C",
+      "end": "0x001FCA83",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FCA84]). Verified 1 insns cleanly decoded and lifted through 0x001FCA83."
+    },
+    {
+      "start": "0x001FCA94",
+      "end": "0x001FCA9B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FCA9C]). Verified 1 insns cleanly decoded and lifted through 0x001FCA9B."
+    },
+    {
+      "start": "0x001FCAAC",
+      "end": "0x001FCCD1",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FCAB4]). Verified 97 insns cleanly decoded and lifted through 0x001FCCD1."
+    },
+    {
+      "start": "0x001FD328",
+      "end": "0x00200F9B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FD330]). Verified 659 insns cleanly decoded and lifted through 0x00200F9B."
+    },
+    {
+      "start": "0x001FD368",
+      "end": "0x00200F9B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FD370]). Verified 654 insns cleanly decoded and lifted through 0x00200F9B."
+    },
+    {
+      "start": "0x001FD3A8",
+      "end": "0x001FE27B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FD3B0]). Verified 654 insns cleanly decoded and lifted through 0x001FE27B."
+    },
+    {
+      "start": "0x001FF158",
+      "end": "0x001FF15F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FF160]). Verified 1 insns cleanly decoded and lifted through 0x001FF15F."
+    },
+    {
+      "start": "0x001FF198",
+      "end": "0x001FF19F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FF1A0]). Verified 1 insns cleanly decoded and lifted through 0x001FF19F."
+    },
+    {
+      "start": "0x001FF1D8",
+      "end": "0x002000A7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001FF1E0]). Verified 653 insns cleanly decoded and lifted through 0x002000A7."
+    },
+    {
+      "start": "0x00200FEC",
+      "end": "0x0020320A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00200FF4]). Verified 359 insns cleanly decoded and lifted through 0x0020320A."
+    },
+    {
+      "start": "0x00201014",
+      "end": "0x0020320A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0020101C]). Verified 386 insns cleanly decoded and lifted through 0x0020320A."
+    },
+    {
+      "start": "0x0020103C",
+      "end": "0x002018CA",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00201044]). Verified 386 insns cleanly decoded and lifted through 0x002018CA."
+    },
+    {
+      "start": "0x00202174",
+      "end": "0x002029FE",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0020217C]). Verified 385 insns cleanly decoded and lifted through 0x002029FE."
+    },
+    {
+      "start": "0x00205F18",
+      "end": "0x002062C8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00205F20]). Verified 152 insns cleanly decoded and lifted through 0x002062C8."
+    },
+    {
+      "start": "0x002223EC",
+      "end": "0x00223606",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002223F4]). Verified 167 insns cleanly decoded and lifted through 0x00223606."
+    },
+    {
+      "start": "0x00222410",
+      "end": "0x002227AE",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00222418]). Verified 167 insns cleanly decoded and lifted through 0x002227AE."
+    },
+    {
+      "start": "0x00226E10",
+      "end": "0x00227478",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00226E18]). Verified 87 insns cleanly decoded and lifted through 0x00227478."
+    },
+    {
+      "start": "0x002276B4",
+      "end": "0x00227F87",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002276BC]). Verified 107 insns cleanly decoded and lifted through 0x00227F87."
+    },
+    {
+      "start": "0x002276CC",
+      "end": "0x00227910",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002276D4]). Verified 101 insns cleanly decoded and lifted through 0x00227910."
+    },
+    {
+      "start": "0x002276E4",
+      "end": "0x00227910",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002276EC]). Verified 101 insns cleanly decoded and lifted through 0x00227910."
+    },
+    {
+      "start": "0x00227FE8",
+      "end": "0x00228188",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00227FF0]). Verified 81 insns cleanly decoded and lifted through 0x00228188."
+    },
+    {
+      "start": "0x0022A91C",
+      "end": "0x0022BA40",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0022A924]). Verified 199 insns cleanly decoded and lifted through 0x0022BA40."
+    },
+    {
+      "start": "0x0022BD2C",
+      "end": "0x0022DDA4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0022BD34]). Verified 338 insns cleanly decoded and lifted through 0x0022DDA4."
+    },
+    {
+      "start": "0x0022ED6C",
+      "end": "0x0022F331",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0022ED74]). Verified 118 insns cleanly decoded and lifted through 0x0022F331."
+    },
+    {
+      "start": "0x00230A34",
+      "end": "0x002315D3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00230A3C]). Verified 125 insns cleanly decoded and lifted through 0x002315D3."
+    },
+    {
+      "start": "0x00230A50",
+      "end": "0x00230D7B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00230A58]). Verified 125 insns cleanly decoded and lifted through 0x00230D7B."
+    },
+    {
+      "start": "0x00230A6C",
+      "end": "0x00231049",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00230A74]). Verified 124 insns cleanly decoded and lifted through 0x00231049."
+    },
+    {
+      "start": "0x00230A88",
+      "end": "0x002312FD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00230A90]). Verified 118 insns cleanly decoded and lifted through 0x002312FD."
+    },
+    {
+      "start": "0x00230AA4",
+      "end": "0x00230D7B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00230AAC]). Verified 125 insns cleanly decoded and lifted through 0x00230D7B."
+    },
+    {
+      "start": "0x0024F19C",
+      "end": "0x00250BE4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0024F1A4]). Verified 1257 insns cleanly decoded and lifted through 0x00250BE4."
+    },
+    {
+      "start": "0x002527D8",
+      "end": "0x00253BCC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002527E0]). Verified 330 insns cleanly decoded and lifted through 0x00253BCC."
+    },
+    {
+      "start": "0x002527F4",
+      "end": "0x00254260",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002527FC]). Verified 330 insns cleanly decoded and lifted through 0x00254260."
+    },
+    {
+      "start": "0x002548B4",
+      "end": "0x00254C26",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002548BC]). Verified 143 insns cleanly decoded and lifted through 0x00254C26."
+    },
+    {
+      "start": "0x002548E4",
+      "end": "0x0025527C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002548EC]). Verified 149 insns cleanly decoded and lifted through 0x0025527C."
+    },
+    {
+      "start": "0x002548FC",
+      "end": "0x002555C0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00254904]). Verified 149 insns cleanly decoded and lifted through 0x002555C0."
+    },
+    {
+      "start": "0x00257C5A",
+      "end": "0x00258952",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00257C64]). Verified 607 insns cleanly decoded and lifted through 0x00258952."
+    },
+    {
+      "start": "0x00257C8D",
+      "end": "0x00258952",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00257C94]). Verified 607 insns cleanly decoded and lifted through 0x00258952."
+    },
+    {
+      "start": "0x00257CBD",
+      "end": "0x00258952",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00257CC4]). Verified 607 insns cleanly decoded and lifted through 0x00258952."
+    },
+    {
+      "start": "0x00257CED",
+      "end": "0x00258952",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00257CF4]). Verified 607 insns cleanly decoded and lifted through 0x00258952."
+    },
+    {
+      "start": "0x0025A57C",
+      "end": "0x0025BC0B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025A584]). Verified 364 insns cleanly decoded and lifted through 0x0025BC0B."
+    },
+    {
+      "start": "0x0025A594",
+      "end": "0x0025C380",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025A59C]). Verified 364 insns cleanly decoded and lifted through 0x0025C380."
+    },
+    {
+      "start": "0x0025E786",
+      "end": "0x0025F489",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025E790]). Verified 608 insns cleanly decoded and lifted through 0x0025F489."
+    },
+    {
+      "start": "0x0025E7B9",
+      "end": "0x0025F489",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025E7C0]). Verified 608 insns cleanly decoded and lifted through 0x0025F489."
+    },
+    {
+      "start": "0x0025E7E9",
+      "end": "0x0025F489",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025E7F0]). Verified 608 insns cleanly decoded and lifted through 0x0025F489."
+    },
+    {
+      "start": "0x0025E819",
+      "end": "0x0025F489",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025E820]). Verified 608 insns cleanly decoded and lifted through 0x0025F489."
+    },
+    {
+      "start": "0x0025F762",
+      "end": "0x00260460",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025F76C]). Verified 608 insns cleanly decoded and lifted through 0x00260460."
+    },
+    {
+      "start": "0x0025F795",
+      "end": "0x00260460",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025F79C]). Verified 608 insns cleanly decoded and lifted through 0x00260460."
+    },
+    {
+      "start": "0x0025F7C5",
+      "end": "0x00260460",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025F7CC]). Verified 608 insns cleanly decoded and lifted through 0x00260460."
+    },
+    {
+      "start": "0x0025F7F5",
+      "end": "0x00260460",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0025F7FC]). Verified 608 insns cleanly decoded and lifted through 0x00260460."
+    },
+    {
+      "start": "0x00260641",
+      "end": "0x002608F9",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00260648]). Verified 199 insns cleanly decoded and lifted through 0x002608F9."
+    },
+    {
+      "start": "0x00260B1E",
+      "end": "0x002618A6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00260B28]). Verified 638 insns cleanly decoded and lifted through 0x002618A6."
+    },
+    {
+      "start": "0x00260B51",
+      "end": "0x002618A6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00260B58]). Verified 638 insns cleanly decoded and lifted through 0x002618A6."
+    },
+    {
+      "start": "0x00260B81",
+      "end": "0x002618A6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00260B88]). Verified 638 insns cleanly decoded and lifted through 0x002618A6."
+    },
+    {
+      "start": "0x00260BB1",
+      "end": "0x002618A6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00260BB8]). Verified 638 insns cleanly decoded and lifted through 0x002618A6."
+    },
+    {
+      "start": "0x00262F70",
+      "end": "0x00263721",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00262F78]). Verified 340 insns cleanly decoded and lifted through 0x00263721."
+    },
+    {
+      "start": "0x00263721",
+      "end": "0x00263E9F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00263728]). Verified 329 insns cleanly decoded and lifted through 0x00263E9F."
+    },
+    {
+      "start": "0x00263E9F",
+      "end": "0x00264641",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00263EA8]). Verified 336 insns cleanly decoded and lifted through 0x00264641."
+    },
+    {
+      "start": "0x00264641",
+      "end": "0x00264DCF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00264648]). Verified 333 insns cleanly decoded and lifted through 0x00264DCF."
+    },
+    {
+      "start": "0x0026A618",
+      "end": "0x0026B485",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026A620]). Verified 161 insns cleanly decoded and lifted through 0x0026B485."
+    },
+    {
+      "start": "0x0026A63C",
+      "end": "0x0026AA0B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026A644]). Verified 168 insns cleanly decoded and lifted through 0x0026AA0B."
+    },
+    {
+      "start": "0x0026A660",
+      "end": "0x0026AA0B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026A668]). Verified 168 insns cleanly decoded and lifted through 0x0026AA0B."
+    },
+    {
+      "start": "0x0026B4CC",
+      "end": "0x0026D134",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026B4D4]). Verified 159 insns cleanly decoded and lifted through 0x0026D134."
+    },
+    {
+      "start": "0x0026B4F0",
+      "end": "0x0026C70A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026B4F8]). Verified 167 insns cleanly decoded and lifted through 0x0026C70A."
+    },
+    {
+      "start": "0x0026B514",
+      "end": "0x0026B8B2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026B51C]). Verified 167 insns cleanly decoded and lifted through 0x0026B8B2."
+    },
+    {
+      "start": "0x0026C324",
+      "end": "0x0026C32B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026C32C]). Verified 1 insns cleanly decoded and lifted through 0x0026C32B."
+    },
+    {
+      "start": "0x0026C348",
+      "end": "0x0026C34F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026C350]). Verified 1 insns cleanly decoded and lifted through 0x0026C34F."
+    },
+    {
+      "start": "0x0026C36C",
+      "end": "0x0026C70A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026C374]). Verified 167 insns cleanly decoded and lifted through 0x0026C70A."
+    },
+    {
+      "start": "0x0026D17C",
+      "end": "0x0026E076",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026D184]). Verified 174 insns cleanly decoded and lifted through 0x0026E076."
+    },
+    {
+      "start": "0x0026D1A0",
+      "end": "0x0026D56F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026D1A8]). Verified 168 insns cleanly decoded and lifted through 0x0026D56F."
+    },
+    {
+      "start": "0x0026D1C4",
+      "end": "0x0026D56F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026D1CC]). Verified 168 insns cleanly decoded and lifted through 0x0026D56F."
+    },
+    {
+      "start": "0x0026E5CC",
+      "end": "0x0026E85D",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026E5D4]). Verified 116 insns cleanly decoded and lifted through 0x0026E85D."
+    },
+    {
+      "start": "0x0026EB1C",
+      "end": "0x0026EFB2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026EB24]). Verified 94 insns cleanly decoded and lifted through 0x0026EFB2."
+    },
+    {
+      "start": "0x0026EB34",
+      "end": "0x0026F19C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026EB3C]). Verified 87 insns cleanly decoded and lifted through 0x0026F19C."
+    },
+    {
+      "start": "0x0026EB4C",
+      "end": "0x0026F3A6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026EB54]). Verified 94 insns cleanly decoded and lifted through 0x0026F3A6."
+    },
+    {
+      "start": "0x0026EB64",
+      "end": "0x0026EDA8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026EB6C]). Verified 101 insns cleanly decoded and lifted through 0x0026EDA8."
+    },
+    {
+      "start": "0x0026EB7C",
+      "end": "0x0026EDA8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026EB84]). Verified 101 insns cleanly decoded and lifted through 0x0026EDA8."
+    },
+    {
+      "start": "0x0026F3D8",
+      "end": "0x0026FCAB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026F3E0]). Verified 107 insns cleanly decoded and lifted through 0x0026FCAB."
+    },
+    {
+      "start": "0x0026F3F0",
+      "end": "0x0026F634",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026F3F8]). Verified 101 insns cleanly decoded and lifted through 0x0026F634."
+    },
+    {
+      "start": "0x0026F408",
+      "end": "0x0026F634",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026F410]). Verified 101 insns cleanly decoded and lifted through 0x0026F634."
+    },
+    {
+      "start": "0x0026FCDC",
+      "end": "0x00270942",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026FCE4]). Verified 73 insns cleanly decoded and lifted through 0x00270942."
+    },
+    {
+      "start": "0x0026FCF4",
+      "end": "0x002704F8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026FCFC]). Verified 81 insns cleanly decoded and lifted through 0x002704F8."
+    },
+    {
+      "start": "0x0026FD0C",
+      "end": "0x0026FEAC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0026FD14]). Verified 81 insns cleanly decoded and lifted through 0x0026FEAC."
+    },
+    {
+      "start": "0x00270328",
+      "end": "0x0027032F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00270330]). Verified 1 insns cleanly decoded and lifted through 0x0027032F."
+    },
+    {
+      "start": "0x00270340",
+      "end": "0x00270347",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00270348]). Verified 1 insns cleanly decoded and lifted through 0x00270347."
+    },
+    {
+      "start": "0x00270358",
+      "end": "0x002704F8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00270360]). Verified 81 insns cleanly decoded and lifted through 0x002704F8."
+    },
+    {
+      "start": "0x00270994",
+      "end": "0x00271CFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0027099C]). Verified 200 insns cleanly decoded and lifted through 0x00271CFB."
+    },
+    {
+      "start": "0x002709BC",
+      "end": "0x00271CFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002709C4]). Verified 213 insns cleanly decoded and lifted through 0x00271CFB."
+    },
+    {
+      "start": "0x002709E4",
+      "end": "0x00270EA3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002709EC]). Verified 213 insns cleanly decoded and lifted through 0x00270EA3."
+    },
+    {
+      "start": "0x00271370",
+      "end": "0x00271377",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00271378]). Verified 1 insns cleanly decoded and lifted through 0x00271377."
+    },
+    {
+      "start": "0x00271398",
+      "end": "0x0027139F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002713A0]). Verified 1 insns cleanly decoded and lifted through 0x0027139F."
+    },
+    {
+      "start": "0x002713C0",
+      "end": "0x0027187B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002713C8]). Verified 212 insns cleanly decoded and lifted through 0x0027187B."
+    },
+    {
+      "start": "0x00271D7C",
+      "end": "0x00273DF4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00271D84]). Verified 338 insns cleanly decoded and lifted through 0x00273DF4."
+    },
+    {
+      "start": "0x00271DBC",
+      "end": "0x00273DF4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00271DC4]). Verified 347 insns cleanly decoded and lifted through 0x00273DF4."
+    },
+    {
+      "start": "0x00271DFC",
+      "end": "0x002725D4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00271E04]). Verified 347 insns cleanly decoded and lifted through 0x002725D4."
+    },
+    {
+      "start": "0x00272DF8",
+      "end": "0x00272DFF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00272E00]). Verified 1 insns cleanly decoded and lifted through 0x00272DFF."
+    },
+    {
+      "start": "0x00272E38",
+      "end": "0x00272E3F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00272E40]). Verified 1 insns cleanly decoded and lifted through 0x00272E3F."
+    },
+    {
+      "start": "0x00272E78",
+      "end": "0x0027364C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00272E80]). Verified 346 insns cleanly decoded and lifted through 0x0027364C."
+    },
+    {
+      "start": "0x00275FEC",
+      "end": "0x00276E83",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00275FF4]). Verified 125 insns cleanly decoded and lifted through 0x00276E83."
+    },
+    {
+      "start": "0x00276040",
+      "end": "0x0027636B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00276048]). Verified 125 insns cleanly decoded and lifted through 0x0027636B."
+    },
+    {
+      "start": "0x0027605C",
+      "end": "0x00276621",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00276064]). Verified 118 insns cleanly decoded and lifted through 0x00276621."
+    },
+    {
+      "start": "0x00276078",
+      "end": "0x002768D5",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00276080]). Verified 118 insns cleanly decoded and lifted through 0x002768D5."
+    },
+    {
+      "start": "0x00276094",
+      "end": "0x0027636B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0027609C]). Verified 125 insns cleanly decoded and lifted through 0x0027636B."
+    },
+    {
+      "start": "0x00277CEC",
+      "end": "0x00278B9B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277CF4]). Verified 125 insns cleanly decoded and lifted through 0x00278B9B."
+    },
+    {
+      "start": "0x00277D08",
+      "end": "0x00278E51",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277D10]). Verified 118 insns cleanly decoded and lifted through 0x00278E51."
+    },
+    {
+      "start": "0x00277D24",
+      "end": "0x002788C3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277D2C]). Verified 125 insns cleanly decoded and lifted through 0x002788C3."
+    },
+    {
+      "start": "0x00277D40",
+      "end": "0x0027806B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277D48]). Verified 125 insns cleanly decoded and lifted through 0x0027806B."
+    },
+    {
+      "start": "0x00277D5C",
+      "end": "0x00278339",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277D64]). Verified 124 insns cleanly decoded and lifted through 0x00278339."
+    },
+    {
+      "start": "0x00277D78",
+      "end": "0x002785ED",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00277D80]). Verified 118 insns cleanly decoded and lifted through 0x002785ED."
+    },
+    {
+      "start": "0x00285B48",
+      "end": "0x00286693",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00285B50]). Verified 78 insns cleanly decoded and lifted through 0x00286693."
+    },
+    {
+      "start": "0x00285B60",
+      "end": "0x00286808",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00285B68]). Verified 72 insns cleanly decoded and lifted through 0x00286808."
+    },
+    {
+      "start": "0x00287122",
+      "end": "0x00287E1A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028712C]). Verified 607 insns cleanly decoded and lifted through 0x00287E1A."
+    },
+    {
+      "start": "0x00287155",
+      "end": "0x00287E1A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028715C]). Verified 607 insns cleanly decoded and lifted through 0x00287E1A."
+    },
+    {
+      "start": "0x00287185",
+      "end": "0x00287E1A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028718C]). Verified 607 insns cleanly decoded and lifted through 0x00287E1A."
+    },
+    {
+      "start": "0x002871B5",
+      "end": "0x00287E1A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002871BC]). Verified 607 insns cleanly decoded and lifted through 0x00287E1A."
+    },
+    {
+      "start": "0x002881F2",
+      "end": "0x00288EFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002881FC]). Verified 608 insns cleanly decoded and lifted through 0x00288EFB."
+    },
+    {
+      "start": "0x00288225",
+      "end": "0x00288EFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028822C]). Verified 608 insns cleanly decoded and lifted through 0x00288EFB."
+    },
+    {
+      "start": "0x00288255",
+      "end": "0x00288EFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028825C]). Verified 608 insns cleanly decoded and lifted through 0x00288EFB."
+    },
+    {
+      "start": "0x00288285",
+      "end": "0x00288EFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028828C]). Verified 608 insns cleanly decoded and lifted through 0x00288EFB."
+    },
+    {
+      "start": "0x00289996",
+      "end": "0x0028A699",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002899A0]). Verified 608 insns cleanly decoded and lifted through 0x0028A699."
+    },
+    {
+      "start": "0x002899C9",
+      "end": "0x0028A699",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002899D0]). Verified 608 insns cleanly decoded and lifted through 0x0028A699."
+    },
+    {
+      "start": "0x002899F9",
+      "end": "0x0028A699",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00289A00]). Verified 608 insns cleanly decoded and lifted through 0x0028A699."
+    },
+    {
+      "start": "0x00289A29",
+      "end": "0x0028A699",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00289A30]). Verified 608 insns cleanly decoded and lifted through 0x0028A699."
+    },
+    {
+      "start": "0x0028FB9C",
+      "end": "0x002903C8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0028FBA4]). Verified 99 insns cleanly decoded and lifted through 0x002903C8."
+    },
+    {
+      "start": "0x00296944",
+      "end": "0x002977B1",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029694C]). Verified 161 insns cleanly decoded and lifted through 0x002977B1."
+    },
+    {
+      "start": "0x002977F8",
+      "end": "0x00299460",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00297800]). Verified 159 insns cleanly decoded and lifted through 0x00299460."
+    },
+    {
+      "start": "0x002994A8",
+      "end": "0x0029A3A2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002994B0]). Verified 174 insns cleanly decoded and lifted through 0x0029A3A2."
+    },
+    {
+      "start": "0x0029AE60",
+      "end": "0x0029B4C8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029AE68]). Verified 87 insns cleanly decoded and lifted through 0x0029B4C8."
+    },
+    {
+      "start": "0x0029AE78",
+      "end": "0x0029B6D2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029AE80]). Verified 94 insns cleanly decoded and lifted through 0x0029B6D2."
+    },
+    {
+      "start": "0x0029AE90",
+      "end": "0x0029B0D4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029AE98]). Verified 101 insns cleanly decoded and lifted through 0x0029B0D4."
+    },
+    {
+      "start": "0x0029AEA8",
+      "end": "0x0029B0D4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029AEB0]). Verified 101 insns cleanly decoded and lifted through 0x0029B0D4."
+    },
+    {
+      "start": "0x0029B71C",
+      "end": "0x0029B960",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029B724]). Verified 101 insns cleanly decoded and lifted through 0x0029B960."
+    },
+    {
+      "start": "0x0029B734",
+      "end": "0x0029B960",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029B73C]). Verified 101 insns cleanly decoded and lifted through 0x0029B960."
+    },
+    {
+      "start": "0x0029D6C4",
+      "end": "0x0029D6CB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029D6CC]). Verified 1 insns cleanly decoded and lifted through 0x0029D6CB."
+    },
+    {
+      "start": "0x0029E128",
+      "end": "0x0029E900",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029E130]). Verified 347 insns cleanly decoded and lifted through 0x0029E900."
+    },
+    {
+      "start": "0x0029F164",
+      "end": "0x0029F16B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0029F16C]). Verified 1 insns cleanly decoded and lifted through 0x0029F16B."
+    },
+    {
+      "start": "0x002A2D94",
+      "end": "0x002A3EDD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002A2D9C]). Verified 118 insns cleanly decoded and lifted through 0x002A3EDD."
+    },
+    {
+      "start": "0x002A2DB0",
+      "end": "0x002A394F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002A2DB8]). Verified 125 insns cleanly decoded and lifted through 0x002A394F."
+    },
+    {
+      "start": "0x002AEA0C",
+      "end": "0x002AEED3",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002AEA14]). Verified 218 insns cleanly decoded and lifted through 0x002AEED3."
+    },
+    {
+      "start": "0x002B1480",
+      "end": "0x002B1487",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B1490]). Verified 1 insns cleanly decoded and lifted through 0x002B1487."
+    },
+    {
+      "start": "0x002B14A8",
+      "end": "0x002B14AF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B14B8]). Verified 1 insns cleanly decoded and lifted through 0x002B14AF."
+    },
+    {
+      "start": "0x002B14D0",
+      "end": "0x002B14D7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B14E0]). Verified 1 insns cleanly decoded and lifted through 0x002B14D7."
+    },
+    {
+      "start": "0x002B27F8",
+      "end": "0x002B3343",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B2800]). Verified 78 insns cleanly decoded and lifted through 0x002B3343."
+    },
+    {
+      "start": "0x002B2E7C",
+      "end": "0x002B2E83",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B2E84]). Verified 1 insns cleanly decoded and lifted through 0x002B2E83."
+    },
+    {
+      "start": "0x002B3824",
+      "end": "0x002B4F53",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B382C]). Verified 200 insns cleanly decoded and lifted through 0x002B4F53."
+    },
+    {
+      "start": "0x002B3848",
+      "end": "0x002B538A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002B3850]). Verified 193 insns cleanly decoded and lifted through 0x002B538A."
+    },
+    {
+      "start": "0x002C77A0",
+      "end": "0x002C84E7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002C77A8]). Verified 236 insns cleanly decoded and lifted through 0x002C84E7."
+    },
+    {
+      "start": "0x002D4E7C",
+      "end": "0x002D6DC0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4E84]). Verified 340 insns cleanly decoded and lifted through 0x002D6DC0."
+    },
+    {
+      "start": "0x002D4E98",
+      "end": "0x002D726E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4EA0]). Verified 205 insns cleanly decoded and lifted through 0x002D726E."
+    },
+    {
+      "start": "0x002D4ED0",
+      "end": "0x002D53F4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4ED8]). Verified 212 insns cleanly decoded and lifted through 0x002D53F4."
+    },
+    {
+      "start": "0x002D4EEC",
+      "end": "0x002D5AE6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4EF4]). Verified 333 insns cleanly decoded and lifted through 0x002D5AE6."
+    },
+    {
+      "start": "0x002D4F08",
+      "end": "0x002D5F96",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4F10]). Verified 205 insns cleanly decoded and lifted through 0x002D5F96."
+    },
+    {
+      "start": "0x002D4F24",
+      "end": "0x002D53F4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002D4F2C]). Verified 212 insns cleanly decoded and lifted through 0x002D53F4."
+    },
+    {
+      "start": "0x002E4B64",
+      "end": "0x002E5FC4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002E4B6C]). Verified 955 insns cleanly decoded and lifted through 0x002E5FC4."
+    },
+    {
+      "start": "0x002E7414",
+      "end": "0x002E741B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002E741C]). Verified 1 insns cleanly decoded and lifted through 0x002E741B."
+    },
+    {
+      "start": "0x002E7454",
+      "end": "0x002E745B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002E745C]). Verified 1 insns cleanly decoded and lifted through 0x002E745B."
+    },
+    {
+      "start": "0x002ECBF4",
+      "end": "0x002EE78B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002ECBFC]). Verified 152 insns cleanly decoded and lifted through 0x002EE78B."
+    },
+    {
+      "start": "0x002ECC0C",
+      "end": "0x002EDDF6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002ECC14]). Verified 191 insns cleanly decoded and lifted through 0x002EDDF6."
+    },
+    {
+      "start": "0x002ECC24",
+      "end": "0x002ED012",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002ECC2C]). Verified 191 insns cleanly decoded and lifted through 0x002ED012."
+    },
+    {
+      "start": "0x002ED9D8",
+      "end": "0x002ED9DF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002ED9E0]). Verified 1 insns cleanly decoded and lifted through 0x002ED9DF."
+    },
+    {
+      "start": "0x002ED9F0",
+      "end": "0x002ED9F7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002ED9F8]). Verified 1 insns cleanly decoded and lifted through 0x002ED9F7."
+    },
+    {
+      "start": "0x002EDA08",
+      "end": "0x002EDDF6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002EDA10]). Verified 191 insns cleanly decoded and lifted through 0x002EDDF6."
+    },
+    {
+      "start": "0x002F4E0C",
+      "end": "0x002F6268",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F4E14]). Verified 241 insns cleanly decoded and lifted through 0x002F6268."
+    },
+    {
+      "start": "0x002F4E30",
+      "end": "0x002F537A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F4E38]). Verified 248 insns cleanly decoded and lifted through 0x002F537A."
+    },
+    {
+      "start": "0x002F4E54",
+      "end": "0x002F537A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F4E5C]). Verified 248 insns cleanly decoded and lifted through 0x002F537A."
+    },
+    {
+      "start": "0x002F6AB0",
+      "end": "0x002F6EBC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F6AB8]). Verified 190 insns cleanly decoded and lifted through 0x002F6EBC."
+    },
+    {
+      "start": "0x002F7310",
+      "end": "0x002F7CAF",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F7318]). Verified 140 insns cleanly decoded and lifted through 0x002F7CAF."
+    },
+    {
+      "start": "0x002F7328",
+      "end": "0x002F7FCD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F7330]). Verified 147 insns cleanly decoded and lifted through 0x002F7FCD."
+    },
+    {
+      "start": "0x002F7340",
+      "end": "0x002F7697",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F7348]). Verified 154 insns cleanly decoded and lifted through 0x002F7697."
+    },
+    {
+      "start": "0x002F7358",
+      "end": "0x002F7697",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002F7360]). Verified 154 insns cleanly decoded and lifted through 0x002F7697."
+    },
+    {
+      "start": "0x002FFC74",
+      "end": "0x003005F2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002FFC7C]). Verified 205 insns cleanly decoded and lifted through 0x003005F2."
+    },
+    {
+      "start": "0x002FFC90",
+      "end": "0x00300A86",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x002FFC98]). Verified 205 insns cleanly decoded and lifted through 0x00300A86."
+    },
+    {
+      "start": "0x0030726C",
+      "end": "0x0030749A",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00307274]). Verified 101 insns cleanly decoded and lifted through 0x0030749A."
+    },
+    {
+      "start": "0x00307AE8",
+      "end": "0x003082EC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00307AF0]). Verified 81 insns cleanly decoded and lifted through 0x003082EC."
+    },
+    {
+      "start": "0x00307B00",
+      "end": "0x00307CA0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00307B08]). Verified 81 insns cleanly decoded and lifted through 0x00307CA0."
+    },
+    {
+      "start": "0x0030814C",
+      "end": "0x003082EC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00308154]). Verified 81 insns cleanly decoded and lifted through 0x003082EC."
+    },
+    {
+      "start": "0x0031D090",
+      "end": "0x0031D8F4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0031D098]). Verified 94 insns cleanly decoded and lifted through 0x0031D8F4."
+    },
+    {
+      "start": "0x00324D74",
+      "end": "0x00325CFB",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00324D7C]). Verified 175 insns cleanly decoded and lifted through 0x00325CFB."
+    },
+    {
+      "start": "0x00325D44",
+      "end": "0x00327BE2",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00325D4C]). Verified 173 insns cleanly decoded and lifted through 0x00327BE2."
+    },
+    {
+      "start": "0x00327C2C",
+      "end": "0x00328C3C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00327C34]). Verified 188 insns cleanly decoded and lifted through 0x00328C3C."
+    },
+    {
+      "start": "0x0032AC18",
+      "end": "0x0032AE84",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0032AC20]). Verified 109 insns cleanly decoded and lifted through 0x0032AE84."
+    },
+    {
+      "start": "0x0032E94C",
+      "end": "0x0032F883",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0032E954]). Verified 212 insns cleanly decoded and lifted through 0x0032F883."
+    },
+    {
+      "start": "0x00332E3C",
+      "end": "0x00333463",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00332E44]). Verified 128 insns cleanly decoded and lifted through 0x00333463."
+    },
+    {
+      "start": "0x00332E58",
+      "end": "0x0033374B",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00332E60]). Verified 128 insns cleanly decoded and lifted through 0x0033374B."
+    },
+    {
+      "start": "0x003606AC",
+      "end": "0x003614BC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003606B4]). Verified 167 insns cleanly decoded and lifted through 0x003614BC."
+    },
+    {
+      "start": "0x003606D0",
+      "end": "0x00360A8E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003606D8]). Verified 174 insns cleanly decoded and lifted through 0x00360A8E."
+    },
+    {
+      "start": "0x003606F4",
+      "end": "0x00360A8E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003606FC]). Verified 174 insns cleanly decoded and lifted through 0x00360A8E."
+    },
+    {
+      "start": "0x00361A54",
+      "end": "0x00361D09",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00361A5C]). Verified 131 insns cleanly decoded and lifted through 0x00361D09."
+    },
+    {
+      "start": "0x00361FEC",
+      "end": "0x003624DA",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00361FF4]). Verified 107 insns cleanly decoded and lifted through 0x003624DA."
+    },
+    {
+      "start": "0x00362004",
+      "end": "0x003626D7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036200C]). Verified 97 insns cleanly decoded and lifted through 0x003626D7."
+    },
+    {
+      "start": "0x0036201C",
+      "end": "0x0036290E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00362024]). Verified 107 insns cleanly decoded and lifted through 0x0036290E."
+    },
+    {
+      "start": "0x00362034",
+      "end": "0x003622A4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036203C]). Verified 114 insns cleanly decoded and lifted through 0x003622A4."
+    },
+    {
+      "start": "0x0036204C",
+      "end": "0x003622A4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00362054]). Verified 114 insns cleanly decoded and lifted through 0x003622A4."
+    },
+    {
+      "start": "0x00362948",
+      "end": "0x0036387F",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00362950]). Verified 139 insns cleanly decoded and lifted through 0x0036387F."
+    },
+    {
+      "start": "0x00362964",
+      "end": "0x00363B55",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036296C]). Verified 132 insns cleanly decoded and lifted through 0x00363B55."
+    },
+    {
+      "start": "0x00362980",
+      "end": "0x00363587",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00362988]). Verified 139 insns cleanly decoded and lifted through 0x00363587."
+    },
+    {
+      "start": "0x0036299C",
+      "end": "0x00362CE7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003629A4]). Verified 139 insns cleanly decoded and lifted through 0x00362CE7."
+    },
+    {
+      "start": "0x003629B8",
+      "end": "0x00362FBD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003629C0]). Verified 132 insns cleanly decoded and lifted through 0x00362FBD."
+    },
+    {
+      "start": "0x003629D4",
+      "end": "0x00363291",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003629DC]). Verified 132 insns cleanly decoded and lifted through 0x00363291."
+    },
+    {
+      "start": "0x003629F0",
+      "end": "0x00362CE7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003629F8]). Verified 139 insns cleanly decoded and lifted through 0x00362CE7."
+    },
+    {
+      "start": "0x0036B594",
+      "end": "0x0036C4D7",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036B59C]). Verified 166 insns cleanly decoded and lifted through 0x0036C4D7."
+    },
+    {
+      "start": "0x0036B5B8",
+      "end": "0x0036B9BD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036B5C0]). Verified 173 insns cleanly decoded and lifted through 0x0036B9BD."
+    },
+    {
+      "start": "0x0036B5DC",
+      "end": "0x0036B9BD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036B5E4]). Verified 173 insns cleanly decoded and lifted through 0x0036B9BD."
+    },
+    {
+      "start": "0x0036CB18",
+      "end": "0x0036CE20",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036CB20]). Verified 130 insns cleanly decoded and lifted through 0x0036CE20."
+    },
+    {
+      "start": "0x0036D158",
+      "end": "0x0036D68E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036D160]). Verified 102 insns cleanly decoded and lifted through 0x0036D68E."
+    },
+    {
+      "start": "0x0036D170",
+      "end": "0x0036D8C8",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036D178]). Verified 95 insns cleanly decoded and lifted through 0x0036D8C8."
+    },
+    {
+      "start": "0x0036D188",
+      "end": "0x0036DB22",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036D190]). Verified 102 insns cleanly decoded and lifted through 0x0036DB22."
+    },
+    {
+      "start": "0x0036D1A0",
+      "end": "0x0036D434",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036D1A8]). Verified 109 insns cleanly decoded and lifted through 0x0036D434."
+    },
+    {
+      "start": "0x0036D1B8",
+      "end": "0x0036D434",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036D1C0]). Verified 109 insns cleanly decoded and lifted through 0x0036D434."
+    },
+    {
+      "start": "0x0036DB64",
+      "end": "0x0036EA1C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DB6C]). Verified 200 insns cleanly decoded and lifted through 0x0036EA1C."
+    },
+    {
+      "start": "0x0036DB84",
+      "end": "0x0036EEC4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DB8C]). Verified 200 insns cleanly decoded and lifted through 0x0036EEC4."
+    },
+    {
+      "start": "0x0036DBA4",
+      "end": "0x0036EA1C",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DBAC]). Verified 200 insns cleanly decoded and lifted through 0x0036EA1C."
+    },
+    {
+      "start": "0x0036DBC4",
+      "end": "0x0036EEC4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DBCC]). Verified 200 insns cleanly decoded and lifted through 0x0036EEC4."
+    },
+    {
+      "start": "0x0036DBE4",
+      "end": "0x0036E0CC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DBEC]). Verified 200 insns cleanly decoded and lifted through 0x0036E0CC."
+    },
+    {
+      "start": "0x0036DC04",
+      "end": "0x0036E574",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0036DC0C]). Verified 200 insns cleanly decoded and lifted through 0x0036E574."
+    },
+    {
+      "start": "0x00374880",
+      "end": "0x003751F0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00374888]). Verified 285 insns cleanly decoded and lifted through 0x003751F0."
+    },
+    {
+      "start": "0x003748A0",
+      "end": "0x00375500",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003748A8]). Verified 285 insns cleanly decoded and lifted through 0x00375500."
+    },
+    {
+      "start": "0x00375540",
+      "end": "0x00375EB0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00375548]). Verified 285 insns cleanly decoded and lifted through 0x00375EB0."
+    },
+    {
+      "start": "0x00375560",
+      "end": "0x003761C0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00375568]). Verified 285 insns cleanly decoded and lifted through 0x003761C0."
+    },
+    {
+      "start": "0x00376220",
+      "end": "0x0037674E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00376228]). Verified 225 insns cleanly decoded and lifted through 0x0037674E."
+    },
+    {
+      "start": "0x00376238",
+      "end": "0x00376C30",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00376240]). Verified 231 insns cleanly decoded and lifted through 0x00376C30."
+    },
+    {
+      "start": "0x00376250",
+      "end": "0x00377112",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00376258]). Verified 231 insns cleanly decoded and lifted through 0x00377112."
+    },
+    {
+      "start": "0x00376268",
+      "end": "0x003775E0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00376270]). Verified 225 insns cleanly decoded and lifted through 0x003775E0."
+    },
+    {
+      "start": "0x0037F188",
+      "end": "0x00380045",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0037F190]). Verified 698 insns cleanly decoded and lifted through 0x00380045."
+    },
+    {
+      "start": "0x0037F1B4",
+      "end": "0x00380045",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0037F1BC]). Verified 698 insns cleanly decoded and lifted through 0x00380045."
+    },
+    {
+      "start": "0x00380358",
+      "end": "0x003817F0",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00380360]). Verified 905 insns cleanly decoded and lifted through 0x003817F0."
+    },
+    {
+      "start": "0x00382D8A",
+      "end": "0x00383A93",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00382D94]). Verified 608 insns cleanly decoded and lifted through 0x00383A93."
+    },
+    {
+      "start": "0x00382DBD",
+      "end": "0x00383A93",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00382DC4]). Verified 608 insns cleanly decoded and lifted through 0x00383A93."
+    },
+    {
+      "start": "0x00382DED",
+      "end": "0x00383A93",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00382DF4]). Verified 608 insns cleanly decoded and lifted through 0x00383A93."
+    },
+    {
+      "start": "0x00382E1D",
+      "end": "0x00383A93",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00382E24]). Verified 608 insns cleanly decoded and lifted through 0x00383A93."
+    },
+    {
+      "start": "0x00387578",
+      "end": "0x00387DDC",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00387580]). Verified 94 insns cleanly decoded and lifted through 0x00387DDC."
+    },
+    {
+      "start": "0x00387590",
+      "end": "0x003877D6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00387598]). Verified 101 insns cleanly decoded and lifted through 0x003877D6."
+    },
+    {
+      "start": "0x003875A8",
+      "end": "0x003877D6",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003875B0]). Verified 101 insns cleanly decoded and lifted through 0x003877D6."
+    },
+    {
+      "start": "0x00388334",
+      "end": "0x003885CD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0038833C]). Verified 118 insns cleanly decoded and lifted through 0x003885CD."
+    },
+    {
+      "start": "0x0038F4CC",
+      "end": "0x0038FA4E",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0038F4D4]). Verified 75 insns cleanly decoded and lifted through 0x0038FA4E."
+    },
+    {
+      "start": "0x0038F4E4",
+      "end": "0x0038FBD4",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0038F4EC]). Verified 83 insns cleanly decoded and lifted through 0x0038FBD4."
+    },
+    {
+      "start": "0x003929EC",
+      "end": "0x003955AD",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x003929F4]). Verified 256 insns cleanly decoded and lifted through 0x003955AD."
+    },
+    {
+      "start": "0x00397EF6",
+      "end": "0x00399384",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00397F00]). Verified 953 insns cleanly decoded and lifted through 0x00399384."
+    },
+    {
+      "start": "0x00397F45",
+      "end": "0x00399384",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00397F4C]). Verified 953 insns cleanly decoded and lifted through 0x00399384."
+    },
+    {
+      "start": "0x00397F91",
+      "end": "0x00399384",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00397F98]). Verified 953 insns cleanly decoded and lifted through 0x00399384."
+    },
+    {
+      "start": "0x00397FDD",
+      "end": "0x00399384",
+      "note": "CODESEG ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00397FE4]). Verified 953 insns cleanly decoded and lifted through 0x00399384."
+    },
+    {
+      "start": "0x002C8894",
+      "end": "0x002C8A50",
+      "note": "CODESEG flat-ride/shop direct paint callback reached via ICALL at t=31s of M4 60s live soak test. Capstone verified 444 bytes through ret at 0x002C8A4F."
+    },
+    {
+      "start": "0x002C8A6D",
+      "end": "0x002C8BC7",
+      "note": "CODESEG flat-ride/shop sibling direct paint callback reached via ICALL during M4 60s live soak test. Capstone verified 346 bytes through ret at 0x002C8BC6."
+    },
+    {
+      "start": "0x002C8A50",
+      "end": "0x002C8A6D",
+      "note": "CODESEG flat-ride/shop clearance-height tail paint callback reached via ICALL during M4 60s live soak test. Capstone verified 29 bytes through ret at 0x002C8A6C."
+    },
+    {
+      "start": "0x002C8BC7",
+      "end": "0x002C8D83",
+      "note": "CODESEG flat-ride/shop rotation 2 paint callback reached via ICALL during M4 60s live soak test. Capstone verified 444 bytes through ret at 0x002C8D82."
+    },
+    {
+      "start": "0x002C8D97",
+      "end": "0x002C8EA5",
+      "note": "CODESEG flat-ride/shop rotation 3 paint callback (sibling to 0x002C8A6D). Capstone verified 270 bytes through ret at 0x002C8EA4."
+    },
+    {
+      "start": "0x002E74D4",
+      "end": "0x002E76B1",
+      "note": "CODESEG flat-ride direct paint callback reached via ICALL during M4 60s live soak test. Capstone verified 477 bytes through ret at 0x002E76B0."
+    },
+    {
+      "start": "0x002E76B1",
+      "end": "0x002E773A",
+      "note": "CODESEG flat-ride sibling paint callback (adjacent to 0x002E74D4). Capstone verified 137 bytes through ret at 0x002E7739."
+    },
+    {
+      "start": "0x002E778A",
+      "end": "0x002E77A7",
+      "note": "CODESEG flat-ride clearance tail callback (adjacent to 0x002E773A). Capstone verified 29 bytes through ret at 0x002E77A6."
+    },
+    {
+      "start": "0x00109BD8",
+      "end": "0x00109D37",
+      "note": "Attract-park ride/scenery paint callback case 0 of dispatcher 0x00109BB4 (reached directly via ICALL during M4 60s soak test). Capstone verified 66 insns through ret at 0x00109D36."
+    },
+    {
+      "start": "0x0010A2A4",
+      "end": "0x0010A3E1",
+      "note": "Attract-park ride/scenery paint callback in .text reached via ICALL at t~55s (icall #2,449,822) of M4 60s live soak test. Capstone verified 317 bytes through ret at 0x0010A3E0."
+    },
+    {
+      "start": "0x0010A3E1",
+      "end": "0x0010A419",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x0010A2A4). Capstone verified 56 bytes through ret at 0x0010A418."
+    },
+    {
+      "start": "0x0010A419",
+      "end": "0x0010A53B",
+      "note": "Attract-park ride/scenery rotation 1 paint callback reached via ICALL during M4 60s live soak test. Capstone verified 290 bytes through ret at 0x0010A53A."
+    },
+    {
+      "start": "0x0010A53B",
+      "end": "0x0010A66F",
+      "note": "Attract-park ride/scenery rotation 2 paint callback (sibling to 0x0010A2A4). Capstone verified 308 bytes through ret at 0x0010A66E."
+    },
+    {
+      "start": "0x0010A66F",
+      "end": "0x0010A6A7",
+      "note": "Attract-park ride/scenery rotation 2 sibling callback (adjacent to 0x0010A53B). Capstone verified 56 bytes through ret at 0x0010A6A6."
+    },
+    {
+      "start": "0x0010A6A7",
+      "end": "0x0010A7C9",
+      "note": "Attract-park ride/scenery rotation 3 paint callback (sibling to 0x0010A419). Capstone verified 290 bytes through ret at 0x0010A7C8."
+    },
+    {
+      "start": "0x0010A7C9",
+      "end": "0x0010A928",
+      "note": "Attract-park ride/scenery final sibling paint callback reached via ICALL during M4 60s live soak test (next function 0x0010A928 already in dispatch). Capstone verified 351 bytes through ret at 0x0010A927."
+    },
+    {
+      "start": "0x00111713",
+      "end": "0x0011171A",
+      "note": "Attract-park ride/scenery paint rotation dispatcher (jmp [ebp*4 + 0x0011171C]) with 5-entry inline jump table."
+    },
+    {
+      "start": "0x00111C61",
+      "end": "0x00111C68",
+      "note": "Attract-park ride/scenery paint rotation dispatcher (jmp [ebp*4 + 0x00111C68]) with 5-entry inline jump table."
+    },
+    {
+      "start": "0x001121AD",
+      "end": "0x001121B4",
+      "note": "Attract-park ride/scenery paint rotation dispatcher (jmp [ebp*4 + 0x001121B4]) with 5-entry inline jump table."
+    },
+    {
+      "start": "0x001121C8",
+      "end": "0x00112305",
+      "note": "Attract-park ride/scenery paint callback case 0 of dispatcher 0x001121AD. Capstone verified 59 insns through ret at 0x00112304."
+    },
+    {
+      "start": "0x00112305",
+      "end": "0x00112442",
+      "note": "Attract-park ride/scenery paint callback case 1 of dispatcher 0x001121AD. Capstone verified 59 insns through ret at 0x00112441."
+    },
+    {
+      "start": "0x00112442",
+      "end": "0x0011257F",
+      "note": "Attract-park ride/scenery paint callback case 2 of dispatcher 0x001121AD. Capstone verified 59 insns through ret at 0x0011257E."
+    },
+    {
+      "start": "0x0011257F",
+      "end": "0x00112644",
+      "note": "Attract-park ride/scenery paint callback case 3 of dispatcher 0x001121AD. Capstone verified 34 insns through ret at 0x00112643."
+    },
+    {
+      "start": "0x00112644",
+      "end": "0x001126D7",
+      "note": "Attract-park ride/scenery paint callback case 4 of dispatcher 0x001121AD. Capstone verified 23 insns through ret at 0x001126D6."
+    },
+    {
+      "start": "0x001126D7",
+      "end": "0x001126DE",
+      "note": "Attract-park ride/scenery paint rotation dispatcher (jmp [ebp*4 + 0x001126E0]) with 5-entry inline jump table."
+    },
+    {
+      "start": "0x001126F4",
+      "end": "0x00112831",
+      "note": "Attract-park ride/scenery paint callback case 0 of dispatcher 0x001126D7. Capstone verified 59 insns through ret at 0x00112830."
+    },
+    {
+      "start": "0x00112831",
+      "end": "0x0011296E",
+      "note": "Attract-park ride/scenery paint callback case 1 of dispatcher 0x001126D7 (reached via ICALL at t~50s of M4 60s soak test). Capstone verified 59 insns through ret at 0x0011296D."
+    },
+    {
+      "start": "0x0011296E",
+      "end": "0x00112AAB",
+      "note": "Attract-park ride/scenery paint callback in .text reached via ICALL at t=47s of M4 60s live soak test. Capstone verified 317 bytes through ret at 0x00112AAA."
+    },
+    {
+      "start": "0x00112AAB",
+      "end": "0x00112B70",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x0011296E). Capstone verified 197 bytes through ret at 0x00112B6F."
+    },
+    {
+      "start": "0x00112B70",
+      "end": "0x00112C03",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x00112AAB). Capstone verified 147 bytes through ret at 0x00112C02."
+    },
+    {
+      "start": "0x00112C03",
+      "end": "0x00112C0A",
+      "note": "Attract-park ride/scenery paint rotation dispatcher (jmp [ebp*4 + 0x00112C0C]) with 5-entry inline jump table at 0x00112C0C..0x00112C1F."
+    },
+    {
+      "start": "0x00112C20",
+      "end": "0x00112D7F",
+      "note": "Attract-park ride/scenery paint callback case 0 of dispatcher 0x00112C03. Capstone verified 66 insns through ret at 0x00112D7E."
+    },
+    {
+      "start": "0x00112D7F",
+      "end": "0x00112EBC",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x00112C03). Capstone verified 317 bytes through ret at 0x00112EBB."
+    },
+    {
+      "start": "0x00112EBC",
+      "end": "0x00112FF9",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x00112D7F). Capstone verified 317 bytes through ret at 0x00112FF8."
+    },
+    {
+      "start": "0x00112FF9",
+      "end": "0x001130BE",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x00112EBC). Capstone verified 197 bytes through ret at 0x001130BD."
+    },
+    {
+      "start": "0x001130BE",
+      "end": "0x00113151",
+      "note": "Attract-park ride/scenery sibling paint callback (adjacent to 0x00112FF9). Capstone verified 147 bytes through ret at 0x00113150."
+    },
+    {
+      "start": "0x0026652A",
+      "end": "0x0026652C",
+      "note": "CODESEG shared epilogue tail (pop esi; ret) targeted by jne from 0x00275C74. Capstone verified 2 bytes."
+    },
+    {
+      "start": "0x00275C74",
+      "end": "0x00275CFC",
+      "note": "CODESEG ride paint callback (or ebp,ebp; jne 0x0026652A) reached via ICALL during M4 60s soak test. Capstone verified 136 bytes through ret at 0x00275CFB."
+    },
+    {
+      "start": "0x00275CFC",
+      "end": "0x00275D97",
+      "note": "CODESEG ride paint sibling callback (adjacent to 0x00275C74). Capstone verified 155 bytes through ret at 0x00275D96."
+    },
+    {
+      "start": "0x00275D97",
+      "end": "0x00275E58",
+      "note": "CODESEG ride paint sibling callback (adjacent to 0x00275CFC). Capstone verified 193 bytes through ret at 0x00275E57."
+    },
+    {
+      "start": "0x00275E58",
+      "end": "0x00275F19",
+      "note": "CODESEG ride paint sibling callback (adjacent to 0x00275D97). Capstone verified 193 bytes through ret at 0x00275F18."
+    },
+    {
+      "start": "0x00275F19",
+      "end": "0x00275FB4",
+      "note": "CODESEG ride paint callback reached via ICALL during M4 60s soak test (adjacent to 0x00275FB4). Capstone verified 31 insns (155 bytes) through ret at 0x00275FB3."
+    },
+    {
+      "start": "0x0006A618",
+      "end": "0x0006A61F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006A620]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006A63C",
+      "end": "0x0006A643",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006A644]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006B834",
+      "end": "0x0006B83B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006B83C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006B858",
+      "end": "0x0006B85F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006B860]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006CD38",
+      "end": "0x0006CD3F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006CD40]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006CD5C",
+      "end": "0x0006CD63",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006CD64]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006E23C",
+      "end": "0x0006E243",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006E244]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0006E260",
+      "end": "0x0006E267",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0006E268]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00070298",
+      "end": "0x0007029F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000702A0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000702B0",
+      "end": "0x000702B7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000702B8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000702C8",
+      "end": "0x000702CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000702D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00070CEC",
+      "end": "0x00070CF3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00070CF4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00071790",
+      "end": "0x00071797",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00071798]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00072124",
+      "end": "0x0007212B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007212C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00072FA8",
+      "end": "0x00072FAF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00072FB0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00072FC4",
+      "end": "0x00072FCB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00072FCC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007BC70",
+      "end": "0x0007BC77",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007BC78]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007BC8C",
+      "end": "0x0007BC93",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007BC94]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007BCA8",
+      "end": "0x0007BCAF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007BCB0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007BCC4",
+      "end": "0x0007BCCB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007BCCC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007BCE0",
+      "end": "0x0007BCE7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007BCE8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DE60",
+      "end": "0x0007DE67",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DE68]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DE7C",
+      "end": "0x0007DE83",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DE84]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DE98",
+      "end": "0x0007DE9F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DEA0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DEB4",
+      "end": "0x0007DEBB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DEBC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DED0",
+      "end": "0x0007DED7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DED8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0007DEEC",
+      "end": "0x0007DEF3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0007DEF4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0008EC98",
+      "end": "0x0008EC9F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0008ECA0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0009C978",
+      "end": "0x0009C97F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0009C980]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0009C99C",
+      "end": "0x0009C9A3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0009C9A4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0009C9C0",
+      "end": "0x0009C9C7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0009C9C8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0009D720",
+      "end": "0x0009D727",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0009D728]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0009E480",
+      "end": "0x0009E487",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0009E488]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000A1530",
+      "end": "0x000A1537",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000A1538]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000A1548",
+      "end": "0x000A154F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000A1550]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000B024C",
+      "end": "0x000B0253",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000B0254]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000B02A0",
+      "end": "0x000B02A7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000B02A8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000B02BC",
+      "end": "0x000B02C3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000B02C4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000B02D8",
+      "end": "0x000B02DF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000B02E0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000B6F5C",
+      "end": "0x000B6F63",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000B6F64]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000BAAD4",
+      "end": "0x000BAADB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000BAADC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000BAAEC",
+      "end": "0x000BAAF3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000BAAF4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000BAB04",
+      "end": "0x000BAB0B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000BAB0C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000C2834",
+      "end": "0x000C283B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000C283C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000CC1C8",
+      "end": "0x000CC1CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000CC1D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000CFFEC",
+      "end": "0x000CFFF3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000CFFF4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D0910",
+      "end": "0x000D0917",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D0918]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D124C",
+      "end": "0x000D1253",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D1254]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D1928",
+      "end": "0x000D192F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D1930]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D5860",
+      "end": "0x000D5867",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D5868]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D5884",
+      "end": "0x000D588B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D588C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D67DC",
+      "end": "0x000D67E3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D67E4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D6800",
+      "end": "0x000D6807",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D6808]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D7DB8",
+      "end": "0x000D7DBF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D7DC0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D7DD4",
+      "end": "0x000D7DDB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D7DDC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D7DF0",
+      "end": "0x000D7DF7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D7DF8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D7E0C",
+      "end": "0x000D7E13",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D7E14]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D7E28",
+      "end": "0x000D7E2F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D7E30]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D95C8",
+      "end": "0x000D95CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D95D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D95E4",
+      "end": "0x000D95EB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D95EC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D9600",
+      "end": "0x000D9607",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D9608]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D961C",
+      "end": "0x000D9623",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D9624]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D9638",
+      "end": "0x000D963F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D9640]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000D9654",
+      "end": "0x000D965B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000D965C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E55CC",
+      "end": "0x000E55D3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E55D4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E55F0",
+      "end": "0x000E55F7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E55F8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E5614",
+      "end": "0x000E561B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E561C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E5680",
+      "end": "0x000E5687",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E5688]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E56A4",
+      "end": "0x000E56AB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E56AC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E56C8",
+      "end": "0x000E56CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E56D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E56EC",
+      "end": "0x000E56F3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E56F4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E5710",
+      "end": "0x000E5717",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E5718]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E5734",
+      "end": "0x000E573B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E573C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E5758",
+      "end": "0x000E575F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E5760]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E577C",
+      "end": "0x000E5783",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E5784]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000E57A0",
+      "end": "0x000E57A7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000E57A8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EC28C",
+      "end": "0x000EC293",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EC294]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EC2B0",
+      "end": "0x000EC2B7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EC2B8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000ECF70",
+      "end": "0x000ECF77",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000ECF78]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000ECF94",
+      "end": "0x000ECF9B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000ECF9C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EDCF4",
+      "end": "0x000EDCFB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EDCFC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EDD18",
+      "end": "0x000EDD1F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EDD20]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EF3B0",
+      "end": "0x000EF3B7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EF3B8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EF3C8",
+      "end": "0x000EF3CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EF3D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EF3E0",
+      "end": "0x000EF3E7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EF3E8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000EFB3C",
+      "end": "0x000EFB43",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000EFB44]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000F01C8",
+      "end": "0x000F01CF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000F01D0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000F7448",
+      "end": "0x000F744F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000F7450]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000F7464",
+      "end": "0x000F746B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000F746C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000F74B8",
+      "end": "0x000F74BF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000F74C0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000F74D4",
+      "end": "0x000F74DB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000F74DC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FA1BC",
+      "end": "0x000FA1C3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FA1C4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FA1E0",
+      "end": "0x000FA1E7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FA1E8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FB0E8",
+      "end": "0x000FB0EF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FB0F0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FB9F4",
+      "end": "0x000FB9FB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FB9FC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FBA10",
+      "end": "0x000FBA17",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FBA18]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FBA2C",
+      "end": "0x000FBA33",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FBA34]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FBA48",
+      "end": "0x000FBA4F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FBA50]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FBA64",
+      "end": "0x000FBA6B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FBA6C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x000FBA80",
+      "end": "0x000FBA87",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x000FBA88]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00109B6C",
+      "end": "0x00109B73",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00109B74]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0010BFFC",
+      "end": "0x0010C003",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0010C004]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0010CA4C",
+      "end": "0x0010CA53",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0010CA54]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001111E7",
+      "end": "0x001111EE",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001111F0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0011CA1C",
+      "end": "0x0011CA23",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0011CA24]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0011E030",
+      "end": "0x0011E037",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0011E038]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0011E048",
+      "end": "0x0011E04F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0011E050]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001210E8",
+      "end": "0x001210EF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001210F0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0012B5EC",
+      "end": "0x0012B5F3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0012B5F4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00136560",
+      "end": "0x00136567",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00136568]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0013657C",
+      "end": "0x00136583",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00136584]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00137DA8",
+      "end": "0x00137DAF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00137DB0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0014A00C",
+      "end": "0x0014A013",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0014A014]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0014C400",
+      "end": "0x0014C407",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0014C408]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001516C4",
+      "end": "0x001516CB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001516CC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001516E0",
+      "end": "0x001516E7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001516E8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001516FC",
+      "end": "0x00151703",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00151704]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00151718",
+      "end": "0x0015171F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00151720]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00151734",
+      "end": "0x0015173B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015173C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00151750",
+      "end": "0x00151757",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00151758]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00154438",
+      "end": "0x0015443F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00154440]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015445C",
+      "end": "0x00154463",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00154464]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155364",
+      "end": "0x0015536B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015536C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155C70",
+      "end": "0x00155C77",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155C78]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155C8C",
+      "end": "0x00155C93",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155C94]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155CA8",
+      "end": "0x00155CAF",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155CB0]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155CC4",
+      "end": "0x00155CCB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155CCC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155CE0",
+      "end": "0x00155CE7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155CE8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00155CFC",
+      "end": "0x00155D03",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00155D04]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015C848",
+      "end": "0x0015C84F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015C850]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015D224",
+      "end": "0x0015D22B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015D22C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015DC30",
+      "end": "0x0015DC37",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015DC38]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015DC70",
+      "end": "0x0015DC77",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015DC78]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015ECAC",
+      "end": "0x0015ECB3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015ECB4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0015ECEC",
+      "end": "0x0015ECF3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0015ECF4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00160160",
+      "end": "0x00160167",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00160168]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00160184",
+      "end": "0x0016018B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016018C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00164238",
+      "end": "0x0016423F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00164240]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016425C",
+      "end": "0x00164263",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00164264]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00166920",
+      "end": "0x00166927",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00166928]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00166944",
+      "end": "0x0016694B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016694C]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001678AC",
+      "end": "0x001678B3",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001678B4]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x001678D0",
+      "end": "0x001678D7",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x001678D8]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00169628",
+      "end": "0x0016962F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00169630]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x00169640",
+      "end": "0x00169647",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x00169648]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016E748",
+      "end": "0x0016E74F",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016E750]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016E76C",
+      "end": "0x0016E773",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016E774]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016FDF4",
+      "end": "0x0016FDFB",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016FDFC]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016FE0C",
+      "end": "0x0016FE13",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016FE14]); all 4 targets already in dispatch."
+    },
+    {
+      "start": "0x0016FE24",
+      "end": "0x0016FE2B",
+      "note": ".text ride/track paint rotation dispatcher (jmp [ebp*4 + 0x0016FE2C]); all 4 targets already in dispatch."
     }
   ]
 }

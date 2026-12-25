@@ -239,6 +239,78 @@
       "callsite_va": "0x00198AD6",
       "ordinal": 0,
       "reason": "OHCI 125 Hz USB poll packet counter written by XInputGetState (sub_00198980); never read by game logic, while XINPUT_STATE.Gamepad at 0x0089DE64..0x0089DE75 remains hashed"
+    },
+    {
+      "id": "xbe_hdkey_save_hmac_primary",
+      "va": "0x0050DDD8",
+      "size": "0x00000014",
+      "struct_type": "UCHAR[20] (XcHMAC save signature)",
+      "callsite_va": "0x001A52AA",
+      "ordinal": 340,
+      "reason": "20-byte HMAC-SHA1 UDATA save signature keyed by console-unique XboxHDKey from boot.eeprom (xemu) vs zeroed host key"
+    },
+    {
+      "id": "udata_save_find_timestamps",
+      "va": "0x0088C284",
+      "size": "0x00000018",
+      "struct_type": "FILETIME[3] (WIN32_FIND_DATA timestamps)",
+      "callsite_va": "0x001A4531",
+      "ordinal": 208,
+      "reason": "CreationTime/LastAccessTime/LastWriteTime of newly created UDATA save directory (xemu virtual RTC advances ~20s during boot+save vs fixed epoch on host)"
+    },
+    {
+      "id": "udata_find_scratch_entry",
+      "va": "0x0088C5C4",
+      "size": "0x00000039",
+      "struct_type": "WIN32_FIND_DATA (XFindFirstSaveGame scratch)",
+      "callsite_va": "0x001A4531",
+      "ordinal": 208,
+      "reason": "Scratch directory-enumeration entry left after XFindFirstSaveGame skips non-directory files (FATX vs NTFS directory entry ordering)"
+    },
+    {
+      "id": "xbe_hdkey_save_hmac_copy",
+      "va": "0x0089CA70",
+      "size": "0x00000014",
+      "struct_type": "UCHAR[20] (XcHMAC save signature mirror)",
+      "callsite_va": "0x001A52AA",
+      "ordinal": 340,
+      "reason": "Mirror copy of 20-byte HMAC-SHA1 UDATA save signature keyed by console-unique XboxHDKey"
+    },
+    {
+      "id": "file_io_kernel_handle",
+      "va": "0x0050B07C",
+      "size": "0x00000004",
+      "struct_type": "HANDLE (last scenario/track file handle)",
+      "callsite_va": "0x001A4531",
+      "ordinal": 190,
+      "reason": "Xbox kernel HANDLE (0x4 in xemu) stored by RCT1 file-I/O helper around 0x0050B088; shifts by +4 when async worker threads transiently hold a handle on multi-core hosts"
+    },
+    {
+      "id": "mbox_xpr_crt_heap_ptr",
+      "va": "0x0089E0DC",
+      "size": "0x00000004",
+      "struct_type": "void * (mbox.xpr CRT heap buffer)",
+      "callsite_va": "0x00196D3C",
+      "ordinal": 0,
+      "reason": "CRT heap pointer (0x00976700 in xemu) returned by sub_001961D0 loading Z:\\FooData\\mbox.xpr for Save/Load modal; shifts by 0x20 bytes when boot ZIP worker (0x0019B970) allocates a lazy CRT lock concurrently"
+    },
+    {
+      "id": "mbox_xpr_texture_ptr",
+      "va": "0x0089E100",
+      "size": "0x00000004",
+      "struct_type": "D3DTexture * (mbox.xpr resource[0])",
+      "callsite_va": "0x00196D3C",
+      "ordinal": 0,
+      "reason": "Companion texture descriptor pointer (0x00976720 = mbox_xpr_crt_heap_ptr + 0x20 in xemu) written by sub_001961D0 into out[0] at 0x0089E100"
+    },
+    {
+      "id": "mbox_xpr_modal_heap_ptrs",
+      "va": "0x0089E220",
+      "size": "0x00000008",
+      "struct_type": "void *[2] (Save/Load modal CRT heap slots)",
+      "callsite_va": "0x001968EC",
+      "ordinal": 0,
+      "reason": "Save/Load modal CRT heap pointer slots [0..1] (0x00976700 and 0x009766D0 in xemu) written at 0x001968EC/0x00196C19; shifts by 0x20 bytes with mbox_xpr_crt_heap_ptr"
     }
   ]
 }

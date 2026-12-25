@@ -122,7 +122,13 @@ class Remote:
                 eip = int.from_bytes(regs[32:36], "little")
                 if eip == GET_TICK_READ:
                     self.breakpoint(False, GET_TICK_READ)
-                    self.pin_clock_read(ke_tick_va, virtual_ms)
+                    esp = int.from_bytes(regs[16:20], "little")
+                    if self.word(esp) == 0x00195ED5:
+                        t0 = self.word(0x0089E0F0)
+                        esi = int.from_bytes(regs[24:28], "little")
+                        self.pin_clock_read(ke_tick_va, (t0 + esi) & 0xFFFFFFFF)
+                    else:
+                        self.pin_clock_read(ke_tick_va, virtual_ms)
                     self.breakpoint(True, GET_TICK_READ)
                 elif xpp_armed and eip == XPP_COPY:
                     src = int.from_bytes(regs[24:28], "little")
@@ -456,7 +462,7 @@ def capture(plan, remote, qmp_client, xbe, snapshots, expected, dump_frames=Fals
         tick = absolute - plan.start
         if tick not in plan.ticks:
             continue
-        if plan.name in ("forest_frontiers_idle", "ride_build_and_test"):
+        if plan.name in ("forest_frontiers_idle", "ride_build_and_test", "save_and_reload"):
             require(remote.read(0x5024A4, 7).lower() == b"sc0.sc4"
                     and remote.read(0x6F6978, 16).lower() == b"forest frontiers",
                     f"Forest Frontiers not loaded at tick {tick}")

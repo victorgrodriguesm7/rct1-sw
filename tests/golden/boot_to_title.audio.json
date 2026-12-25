@@ -1,0 +1,21 @@
+{
+  "scenario_id": "boot_to_title",
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "input_sha256": "59d3db821fe479b50af5078e189409beebb8b218f3bff812d2fc56393b69f2d4",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
+  "boundary_va": "0x00195790",
+  "oracle_tool": "xemu",
+  "timestamp": "2026-12-25T16:30:11.152809+00:00",
+  "sample_rate": 48000,
+  "channels": 2,
+  "bits_per_sample": 16,
+  "frames": 359936,
+  "duration_secs": 7.499,
+  "peak": 19023,
+  "rms_left": 1807.46,
+  "rms_right": 1550.12,
+  "nonzero_frames": 359651,
+  "active_ratio": 0.9992,
+  "zcr": 0.0703
+}

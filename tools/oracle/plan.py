@@ -13,7 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "config" / "oracle"
 OUT = ROOT / "work" / "oracle_out"
-FINAL = {"boot_to_title": 300, "forest_frontiers_idle": 600, "ride_build_and_test": 600}
+FINAL = {
+    "boot_to_title": 300,
+    "forest_frontiers_idle": 600,
+    "ride_build_and_test": 600,
+    "save_and_reload": 300,
+}
 BOUNDARY = 0x195790
 COUNTER = 0x89F440
 
@@ -66,8 +71,8 @@ class Plan:
         self.xbe = ROOT / "work/Rollercoaster Tycoon" / target["filename"]
         self.xbe_sha = target["sha256"]
         require(cfg["xbe_sha256"] == ram["xbe_sha256"] == self.xbe_sha, "XBE mismatch")
-        rows = [s for s in cfg["scenarios"] if s["id"] == name and s["milestone"] in ("M2", "M3")]
-        require(name in FINAL and len(rows) == 1, "Expected exactly one M2/M3 scenario")
+        rows = [s for s in cfg["scenarios"] if s["id"] == name and s["milestone"] in ("M2", "M3", "M4")]
+        require(name in FINAL and len(rows) == 1, "Expected exactly one M2/M3/M4 scenario")
         scenario = rows[0]
         self.ticks = scenario["checkpoint_ticks"]
         require(len(self.ticks) == 4 and self.ticks == sorted(set(self.ticks))

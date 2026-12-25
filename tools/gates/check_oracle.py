@@ -1,4 +1,6 @@
-"""G6 requires the two complete xemu references and two successful host runs."""
+"""G6 requires complete xemu references and successful host runs."""
+import os
+import shutil
 import subprocess
 import sys
 
@@ -21,8 +23,14 @@ def main():
             plan.reference()
             OUT.mkdir(parents=True, exist_ok=True)
             log = OUT / f"{name}.host.log"
+            env = os.environ.copy()
+            if name == "save_and_reload":
+                udata = (OUT / name / "udata").resolve()
+                if udata.exists():
+                    shutil.rmtree(udata)
+                env["RECOMP_SAVE_DIR"] = str(udata)
             with log.open("wb") as err:
-                result = subprocess.run([exe, "--verify", name], cwd=REPO_ROOT,
+                result = subprocess.run([exe, "--verify", name], cwd=REPO_ROOT, env=env,
                                         stdout=subprocess.PIPE, stderr=err, timeout=135)
             count = len(plan.ticks) * len(plan.regions)
             marker = (f"[VERIFY PASS] {name} checkpoints={len(plan.ticks)} "

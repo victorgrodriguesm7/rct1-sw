@@ -18,6 +18,9 @@ typedef struct MCPXAPUState MCPXAPUState;
 extern MCPXAPUState *g_apu_state;
 extern void mcpx_apu_set_virtual_clock(MCPXAPUState *d, int on);
 extern void mcpx_apu_step_virtual_frames(MCPXAPUState *d, int count);
+extern int  apu_wav_open(const char *path, double max_secs);
+extern void apu_wav_close(void);
+extern uint32_t xbox_ActiveDirContextCount(void);
 
 enum { REGIONS = 7, CHECKPOINTS = 4, MAX_STEPS = 256, MAX_EXCLUSIONS = 128 };
 typedef struct {
@@ -45,6 +48,7 @@ static unsigned divergences;
 static volatile LONG pad_step;
 static const char *scenario;
 static const char *dump_frames_dir;
+static const char *dump_audio_path;
 static uint32_t last_dumped_flip;
 static bool probe, forest;
 static BCRYPT_ALG_HANDLE sha256;
@@ -162,12 +166,17 @@ void verify_set_dump_frames_dir(const char *dir)
     dump_frames_dir = dir;
 }
 
+void verify_set_dump_audio_path(const char *path)
+{
+    dump_audio_path = path;
+}
+
 bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size,
                  const char *game_dir)
 {
     char cmd[160], actual[65];
     if (strcmp(id, "boot_to_title") && strcmp(id, "forest_frontiers_idle") &&
-        strcmp(id, "ride_build_and_test")) {
+        strcmp(id, "ride_build_and_test") && strcmp(id, "save_and_reload")) {
         fprintf(stderr, "Unknown scenario: %s\n", id);
         return false;
     }
@@ -186,7 +195,8 @@ bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size,
         return false;
     }
     scenario = id;
-    forest = !strcmp(id, "forest_frontiers_idle") || !strcmp(id, "ride_build_and_test");
+    forest = !strcmp(id, "forest_frontiers_idle") || !strcmp(id, "ride_build_and_test") ||
+             !strcmp(id, "save_and_reload");
     usb_gamepad_replay = replay;
     _putenv_s("RECOMP_UNIMPL_TRAP", "1");
     if (!getenv("RECOMP_WATCHDOG_SECS"))
@@ -258,11 +268,22 @@ void recomp_call_profile_hit(uint32_t va)
 {
     if (!scenario)
         return;
+    if (va == 0x00190B00u) {
+        /* Xbox TCR minimum 3-second "Saving..." wait loop at 0x00195ED0 polls
+         * GetTickCount() - [0x89E0F0] < esi without returning to the main loop. */
+        if (verify_stack_return() == 0x00195ED5u) {
+            uint32_t t0 = *(const uint32_t *)((const uint8_t *)g_xbox_mem_offset + 0x0089E0F0u);
+            xbox_SetVirtualTickCount(t0 + g_esi);
+        }
+        return;
+    }
     if (va == 0x00195770u) {
         /* The reference pins KeTickCount at this helper's first read. Keep
          * the earlier live clock for boot waits, then pin the initial value. */
         xbox_SetVirtualTickCount(10000u);
         mcpx_apu_set_virtual_clock(g_apu_state, 1);
+        if (dump_audio_path)
+            apu_wav_open(dump_audio_path, 0.0);
         return;
     }
     if (va == 0x00195680u) {
@@ -375,9 +396,16 @@ void recomp_call_profile_hit(uint32_t va)
                 fprintf(stderr, "[VERIFY FAIL] %s divergences=%u\n", scenario, divergences);
                 _exit(6);
             }
+            uint32_t leaked_dirs = xbox_ActiveDirContextCount();
+            if (leaked_dirs != 0) {
+                fprintf(stderr, "[DIR FAIL] %s active_dir_contexts=%u (expected 0)\n",
+                        scenario, leaked_dirs);
+                _exit(9);
+            }
             if (!probe)
                 printf("[VERIFY PASS] %s checkpoints=%u comparisons=%u divergences=0\n",
                        scenario, next_point, next_point * REGIONS);
+            apu_wav_close();
             _exit(0);
         }
     }

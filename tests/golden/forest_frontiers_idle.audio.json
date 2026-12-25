@@ -1,0 +1,21 @@
+{
+  "scenario_id": "forest_frontiers_idle",
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "input_sha256": "2619410bc5b4f303d74bfd054ec2153599fa0566aea1942f7675600f97d110e9",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
+  "boundary_va": "0x00195790",
+  "oracle_tool": "xemu",
+  "timestamp": "2026-12-25T16:30:54.400488+00:00",
+  "sample_rate": 48000,
+  "channels": 2,
+  "bits_per_sample": 16,
+  "frames": 1043968,
+  "duration_secs": 21.749,
+  "peak": 8216,
+  "rms_left": 626.78,
+  "rms_right": 608.52,
+  "nonzero_frames": 233003,
+  "active_ratio": 0.2232,
+  "zcr": 0.0678
+}

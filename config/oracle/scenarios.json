@@ -33,10 +33,10 @@
     {
       "id": "save_and_reload",
       "milestone": "M4",
-      "status": "planned",
+      "status": "verified",
       "description": "Save park to UDATA, reload, and verify RAM region digests match pre-save state.",
-      "checkpoint_ticks": [300],
-      "input_script": "TBD_IN_M4",
+      "checkpoint_ticks": [0, 100, 200, 300],
+      "input_script": "config/oracle/save_and_reload.input.json",
       "golden_file": "tests/golden/save_and_reload.golden.json"
     },
     {

@@ -3,11 +3,11 @@
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
   "input_sha256": "ee165f9820f7a7992ffe0befcd6da79976afaee8df5bb17d0640bc4d46f3f3d4",
   "rtc_epoch_utc": "2003-03-25T12:00:00Z",
-  "regions_sha256": "f7d02d0a25a1aa74db0c8b682fdeab0ee083b0badb69f367eac8697ac905e5d2",
+  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
   "boundary_va": "0x00195790",
   "oracle_tool": "xemu",
   "oracle_version": "xemu_version: 0.0.0, QEMU 10.2.0, sha256 b3f916c26d09eb3949acaf92fe210dc723d02d239cb0921201c3f22bbadca571, icount shift=1,sleep=off, seed 1",
-  "timestamp": "2026-12-25T15:06:06.111039+00:00",
+  "timestamp": "2026-12-25T16:21:09.453280+00:00",
   "frames": [
     {
       "tick": 0,

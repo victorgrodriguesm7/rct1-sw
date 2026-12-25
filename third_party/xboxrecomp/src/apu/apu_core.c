@@ -940,8 +940,14 @@ void mcpx_apu_monitor_frame(MCPXAPUState *d)
 
     /* A period dropped while pacing is stalled never reaches the device,
      * so it stays out of the dump too. */
-    if (!(xa2_is_active() && d->pace_stalled))
+    if (s_apu_virtual_clock || !(xa2_is_active() && d->pace_stalled))
         apu_wav_write((const int16_t *)period, MIXER_FRAME_SAMPLES);
+
+    /* Virtual-clock mode (--verify) steps frames deterministically on the
+     * main thread without real-time audio pacing; do not feed unpaced bursts
+     * into XAudio2 (which would only log spurious real-time underruns). */
+    if (s_apu_virtual_clock)
+        return;
 
     /* RECOMP_MUTE=1: the device gets silence. Everything up to here runs
      * as usual -- the mix, its pacing and the WAV tap above -- so a muted

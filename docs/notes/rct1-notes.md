@@ -600,3 +600,33 @@ verification results.
   - `python tools/oracle/xemu_capture.py ride_build_and_test --check`: 28/28 comparisons, 0 divergences.
   - `python tools/gates/check_visual.py`: **G7 PASS** — 3 scenarios, 12 checkpoints, 7,138 Vulkan draws on AMD Radeon RX 6650 XT, 0 Vulkan errors, 12 xemu frame diffs verified (`cpu_vs_vk_mae`: `0.00–1.16/255`; `vk_vs_xemu_mae` on title/gameplay frames: `1.26–2.75/255`).
   - `python tools/gates/run_gates.py --tier oracle`: **G0–G6 PASS** (3 scenarios, 84/84 RAM comparisons, 0 divergences).
+
+
+## 2026-12-25 — M4 closure: MCPX APU audio parity (G8), UDATA save/load (`save_and_reload` 112/112), and 60s Vulkan+XAudio2 soak
+- **Milestone / Gate:** M4 / G0–G8 (closed -> advancing to M5)
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `0x00190B00` (`GetTickCount`), `0x00195ED0` / `0x00195ED5` (Xbox TCR 3-second "Saving..." wait loop spinning against `[0x0089E0F0] + esi` with `esi=0xBB8`)
+  - `0x00196D23..0x00196D53` (Save/Load modal `mbox.xpr` loader writing CRT heap pointers at `0x0089E0DC`, `0x0089E100`, `0x0089E220..0x0089E227`)
+  - `0x0050B07C` (scenario/track file I/O `HANDLE` slot), `0x0050DDD8` / `0x0089CA70` (20-byte `XcHMAC` UDATA save signatures), `0x0088C284` / `0x0088C5C4` (`XFindFirstSaveGame` timestamps & scratch entry)
+  - `CODESEG` + `.text` ride/scenery paint callbacks & `FF 24 AD` rotation dispatchers (532 new Capstone-verified seeds: 323 `CODESEG` `FF 24 AD` dispatchers, 150 `.text` `FF 24 AD` dispatchers, plus direct attract-park paint callbacks at `0x00109BD8`, `0x0010A2A4..0x0010A928`, `0x00111713..0x00113151`, `0x0026652A`, `0x00275C74..0x00275FB4`, `0x002C8894..0x002C8EA5`, `0x002E74D4..0x002E77A7`; 608 total seeds, 15,013 dispatch entries)
+- **Evidence:**
+  - Under `RECOMP_RETAIL_VM=1`, DirectSound PCM buffers allocated via `NtAllocateVirtualMemory` at `0x008A0000..0x00F80000` (below `XBOX_HEAP_BASE`) were not marked in `g_phys_ram_named`, causing `mcpx_apu_phys()` to fall through to the zeroed `hiwin` contiguous window (`0x80000000 + a`). Recording retail VM pages in `xbox_PhysNoteRamName()`/`xbox_PhysRamName()` restored full park SFX and `css*.dat` music (`ride_build_and_test` audio jumped from 12.8% active / peak 5,800 to 23.5%–51.0% active / peak 15,904 with 0 RAM divergences).
+  - `xemu-oracle-timers.exe` routes MCPX APU audio through SDL3 without the `disk` driver, so Gate G8 anchors deterministic 48 kHz stereo PCM verification to oracle-verified `--verify --dump-audio` runs (0 RAM divergences against `tests/golden/<scenario>.golden.json`) combined with a live real-time XAudio2 pacing probe (`RECOMP_AUDIO_HOST=1`).
+  - `save_and_reload` (`config/oracle/save_and_reload.input.json`) boots to Forest Frontiers, opens Pause -> Save Game -> `[EMPTY]` slot -> Save Game (creating `UDATA\4947002e\F964AE44B654\{DATA.SV4,SaveMeta.xbx,SaveImage.xbx,SaveImage.raw}`), enumerates `UDATA` via Load Game (`NtQueryDirectoryFile`), reloads `DATA.SV4`, and advances `[0, 100, 200, 300]` ticks with 0 leaked directory contexts (`xbox_ActiveDirContextCount() == 0`).
+- **Action / Fix:**
+  - `apu:` Fixed retail-VM physical address resolution in `third_party/xboxrecomp/src/kernel/xbox_memory_layout.c`; ensured `apu_wav_write()` runs under virtual clock before skipping `xa2_submit_samples()` in `third_party/xboxrecomp/src/apu/apu_core.c`; unmuted interactive audio by default and added `--dump-audio <WAV>` in `src/boot/main.c` and `src/boot/verify.{h,c}`.
+  - `kernel:` Added `xbox_ActiveDirContextCount()` in `third_party/xboxrecomp/src/kernel/kernel_file.c` (asserted `== 0` before `_exit(0)` in `verify.c`), added `xbox_GetRtcEpoch()` in `kernel_hal.c`/`xbox_memory_layout.h` for pinned non-disc file timestamps, and added `RECOMP_CALL_PROFILE_VA4=0x00190B00u` for deterministic TCR 3s save wait advancement (`0x00195ED5`) in `verify.c` and `xemu_capture.py`.
+  - `oracle:` Created `config/oracle/save_and_reload.input.json`, added 7 documented non-simulation UDATA/HMAC/modal-heap/handle exclusions to `config/oracle/ram-regions.json`, captured xemu goldens (`.golden.json`, `.visual.json`, `.audio.json`) for all 4 scenarios, and marked `save_and_reload` `verified` in `config/oracle/scenarios.json`.
+  - `gates:` Implemented Gate G8 (`tools/gates/check_audio.py`) and wired it in `config/gates.json`.
+  - `seeds:` Added 532 Capstone-verified `CODESEG`/`.text` paint callbacks & dispatchers to `config/seed_functions.json` and regenerated `gen/` via `tools/regen.py --add-seeds`.
+- **Verification:**
+  - `ctest --test-dir work/test-builds/kernel_directory -C Release --output-on-failure`: 2/2 passed (`kernel_directory_test`, `kernel_retail_handles_test`).
+  - `python tools/oracle/xemu_capture.py save_and_reload --check`: 28/28 comparisons, 0 divergences.
+  - 60-second live Vulkan (`--renderer vulkan --vk-validation`) + XAudio2 (`RECOMP_AUDIO_HOST=1`) soak test: `alive_60s=True`, `unresolved_icalls=0`, `vk_validation_errors=0`, 57 steady-state audio intervals with `d_starves=0 d_underruns=0 d_refused=0 d_trap_long=0 max_gap_ms=7.7`, flat Win32 handles (`1249 -> 1250`), flat RSS (`211.8 -> 216.4 MB`).
+  - `python tools/gates/run_gates.py --tier pc`: **G0–G8 ALL PASS** (9 passed, 0 failed, G9 pending for M5):
+    - `G0` 808 files clean; `G1` 7 configs / 7 XBEs verified; `G2` 6 code files / 1,696 lines clean; `G3` 0 overrides / 608 seeds valid;
+    - `G4` 8,169 silicon vectors / 0 mismatches; `G5` 79 `gen/` files + `--dry-run` OK;
+    - `G6` 4 scenarios, 112 comparisons, 0 divergences;
+    - `G7` 4 scenarios, 16 checkpoints, 9,624 Vulkan draws, 0 Vulkan errors, 16 xemu frame diffs verified (`save_and_reload` `cpu_vs_vk_mae=0.04`, `vk_vs_xemu_mae=1.28`);
+    - `G8` 4 scenarios (4 active PCM), 3,785,984 frames, 0 starves/underruns/gaps (`max_gap=7.4 ms`).

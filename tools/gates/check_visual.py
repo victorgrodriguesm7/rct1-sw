@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -112,8 +114,14 @@ def run_host(exe: str, name: str, renderer: str, dump_dir: Path, plan: Plan) -> 
     cmd = [exe, "--verify", name, "--renderer", renderer, "--dump-frames", str(dump_dir)]
     if renderer == "vulkan":
         cmd.append("--vk-validation")
+    env = os.environ.copy()
+    if name == "save_and_reload":
+        udata = (OUT / name / f"udata_{renderer}").resolve()
+        if udata.exists():
+            shutil.rmtree(udata)
+        env["RECOMP_SAVE_DIR"] = str(udata)
     with log.open("wb") as err:
-        res = subprocess.run(cmd, cwd=REPO_ROOT, stdout=subprocess.PIPE, stderr=err, timeout=180)
+        res = subprocess.run(cmd, cwd=REPO_ROOT, env=env, stdout=subprocess.PIPE, stderr=err, timeout=180)
     count = len(plan.ticks) * len(plan.regions)
     marker = f"[VERIFY PASS] {name} checkpoints={len(plan.ticks)} comparisons={count} divergences=0"
     lines = res.stdout.decode("utf-8", "replace").splitlines()

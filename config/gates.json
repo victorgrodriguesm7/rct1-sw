@@ -71,7 +71,7 @@
       "name": "Audio & APU Pacing Parity",
       "tier": "pc",
       "min_milestone": "M4",
-      "command": null,
+      "command": ["python", "tools/gates/check_audio.py"],
       "description": "Verifies MCPX APU PCM capture parity, zero stale ring-voice runs, and zero device gaps."
     },
     {

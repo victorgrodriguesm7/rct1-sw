@@ -1,0 +1,21 @@
+{
+  "scenario_id": "save_and_reload",
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "input_sha256": "e7ffc93d4e9cba1c4be6bba975be54690c5f6e63cab76f83a41c43603b1b5e66",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
+  "boundary_va": "0x00195790",
+  "oracle_tool": "xemu",
+  "timestamp": "2026-12-25T16:32:30.797723+00:00",
+  "sample_rate": 48000,
+  "channels": 2,
+  "bits_per_sample": 16,
+  "frames": 1032192,
+  "duration_secs": 21.504,
+  "peak": 8216,
+  "rms_left": 631.74,
+  "rms_right": 613.42,
+  "nonzero_frames": 246512,
+  "active_ratio": 0.2388,
+  "zcr": 0.0719
+}

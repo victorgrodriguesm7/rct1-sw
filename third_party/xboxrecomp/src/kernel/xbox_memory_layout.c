@@ -4934,6 +4934,14 @@ void xbox_PhysNoteRamName(uint32_t va)
         if (i >= 0 && !g_heap_blocks[i].free)
             g_heap_blocks[i].named = 1;
         ReleaseSRWLockShared(&g_heap_lock);
+    } else if (va >= g_xbox_image_hi && va < XBOX_HEAP_BASE && va < XBOX_CONTIG_SIZE) {
+        /* Retail VM (NtAllocateVirtualMemory) pages live above the XBE image
+         * and below XBOX_HEAP_BASE. Marking them named lets the APU resolve
+         * DirectSound PCM/stream buffers in retail VM to guest RAM rather than
+         * the zeroed contiguous high-water window ("hiwin"), while keeping the
+         * identity physical address returned by MmGetPhysicalAddress intact. */
+        if (!g_contig_used[va / CONTIG_PAGE])
+            g_phys_ram_named[va / CONTIG_PAGE] = 1;
     }
 }
 
@@ -5002,6 +5010,8 @@ uint32_t xbox_PhysRamName(uint32_t va)
         uint32_t alias = xbox_PhysRamAlias();
         if (alias)
             return va + alias;
+        xbox_PhysNoteRamName(va);
+    } else if (va >= g_xbox_image_hi && va < XBOX_HEAP_BASE && va < XBOX_CONTIG_SIZE) {
         xbox_PhysNoteRamName(va);
     }
     return va;
