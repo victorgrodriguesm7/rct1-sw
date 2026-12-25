@@ -587,6 +587,8 @@ NTSTATUS __stdcall xbox_NtDeleteFile(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
     return STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
+static BOOL xbox_handle_is_from_disc(HANDLE h, LARGE_INTEGER *volume_time);
+
 NTSTATUS __stdcall xbox_NtQueryInformationFile(
     HANDLE FileHandle, PXBOX_IO_STATUS_BLOCK IoStatusBlock,
     PVOID FileInformation, ULONG Length, XBOX_FILE_INFORMATION_CLASS FileInformationClass)
@@ -614,6 +616,16 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
             info->LastWriteTime.HighPart  = fi.ftLastWriteTime.dwHighDateTime;
             info->ChangeTime = info->LastWriteTime;
             info->FileAttributes = fi.dwFileAttributes;
+            {
+                LARGE_INTEGER vt;
+                if (xbox_handle_is_from_disc(FileHandle, &vt)) {
+                    info->CreationTime = info->LastAccessTime =
+                        info->LastWriteTime = info->ChangeTime = vt;
+                    info->FileAttributes = (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                                         ? XBOX_FILE_ATTRIBUTE_DIRECTORY
+                                         : XBOX_FILE_ATTRIBUTE_READONLY;
+                }
+            }
             IoStatusBlock->Status = STATUS_SUCCESS;
             IoStatusBlock->Information = sizeof(XBOX_FILE_BASIC_INFORMATION);
             return STATUS_SUCCESS;
@@ -659,6 +671,16 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
             info->EndOfFile.QuadPart = ((LONGLONG)fi.nFileSizeHigh << 32) | fi.nFileSizeLow;
             info->AllocationSize.QuadPart = (info->EndOfFile.QuadPart + 4095) & ~4095LL;
             info->FileAttributes = fi.dwFileAttributes;
+            {
+                LARGE_INTEGER vt;
+                if (xbox_handle_is_from_disc(FileHandle, &vt)) {
+                    info->CreationTime = info->LastAccessTime =
+                        info->LastWriteTime = info->ChangeTime = vt;
+                    info->FileAttributes = (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                                         ? XBOX_FILE_ATTRIBUTE_DIRECTORY
+                                         : XBOX_FILE_ATTRIBUTE_READONLY;
+                }
+            }
             IoStatusBlock->Status = STATUS_SUCCESS;
             IoStatusBlock->Information = sizeof(XBOX_FILE_NETWORK_OPEN_INFORMATION);
             return STATUS_SUCCESS;
@@ -769,14 +791,22 @@ NTSTATUS __stdcall xbox_NtSetInformationFile(
         }
         case XboxFileBasicInformation: {
             PXBOX_FILE_BASIC_INFORMATION info = (PXBOX_FILE_BASIC_INFORMATION)FileInformation;
-            FILETIME ct, at, wt;
-            ct.dwLowDateTime = info->CreationTime.LowPart;
-            ct.dwHighDateTime = info->CreationTime.HighPart;
-            at.dwLowDateTime = info->LastAccessTime.LowPart;
-            at.dwHighDateTime = info->LastAccessTime.HighPart;
-            wt.dwLowDateTime = info->LastWriteTime.LowPart;
-            wt.dwHighDateTime = info->LastWriteTime.HighPart;
-            SetFileTime(FileHandle, &ct, &at, &wt);
+            FILE_BASIC_INFO fbi;
+            fbi.CreationTime.QuadPart   = info->CreationTime.QuadPart;
+            fbi.LastAccessTime.QuadPart = info->LastAccessTime.QuadPart;
+            fbi.LastWriteTime.QuadPart  = info->LastWriteTime.QuadPart;
+            fbi.ChangeTime.QuadPart     = info->ChangeTime.QuadPart;
+            fbi.FileAttributes          = info->FileAttributes;
+            if (!SetFileInformationByHandle(FileHandle, FileBasicInfo, &fbi, sizeof(fbi))) {
+                FILETIME ct, at, wt;
+                ct.dwLowDateTime  = info->CreationTime.LowPart;
+                ct.dwHighDateTime = info->CreationTime.HighPart;
+                at.dwLowDateTime  = info->LastAccessTime.LowPart;
+                at.dwHighDateTime = info->LastAccessTime.HighPart;
+                wt.dwLowDateTime  = info->LastWriteTime.LowPart;
+                wt.dwHighDateTime = info->LastWriteTime.HighPart;
+                SetFileTime(FileHandle, &ct, &at, &wt);
+            }
             IoStatusBlock->Status = STATUS_SUCCESS;
             return STATUS_SUCCESS;
         }
@@ -910,6 +940,24 @@ BOOL xbox_SetDiscDirectoryMetadata(const char *root, uint64_t volume_time)
     s_disc_root[length] = L'\0';
     s_disc_root_length = length;
     s_disc_volume_time.QuadPart = volume_time;
+    return TRUE;
+}
+
+static BOOL xbox_handle_is_from_disc(HANDLE h, LARGE_INTEGER *volume_time)
+{
+    WCHAR path[MAX_PATH];
+    DWORD len;
+    if (!s_disc_root_length)
+        return FALSE;
+    len = GetFinalPathNameByHandleW(h, path, MAX_PATH, FILE_NAME_NORMALIZED);
+    if (len < s_disc_root_length || len >= MAX_PATH)
+        return FALSE;
+    if (_wcsnicmp(path, s_disc_root, s_disc_root_length) != 0)
+        return FALSE;
+    if (path[s_disc_root_length] != L'\0' && path[s_disc_root_length] != L'\\')
+        return FALSE;
+    if (volume_time)
+        *volume_time = s_disc_volume_time;
     return TRUE;
 }
 
@@ -1529,6 +1577,8 @@ NTSTATUS __stdcall xbox_NtDeleteFile(PXBOX_OBJECT_ATTRIBUTES ObjectAttributes)
     if (rmdir(host_path)  == 0) return STATUS_SUCCESS;
     return STATUS_OBJECT_NAME_NOT_FOUND;
 }
+
+static BOOL xbox_handle_is_from_disc(HANDLE h, LARGE_INTEGER *volume_time);
 
 NTSTATUS __stdcall xbox_NtQueryInformationFile(
     HANDLE FileHandle, PXBOX_IO_STATUS_BLOCK IoStatusBlock,

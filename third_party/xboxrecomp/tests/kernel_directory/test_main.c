@@ -194,8 +194,43 @@ int main(int argc, char **argv) {
              (uint64_t)e->ChangeTime.QuadPart == volume_time;
         if (h != INVALID_HANDLE_VALUE)
             ok = guest_close(h) && ok;
+        /* Also verify NtQueryInformationFile (Basic + NetworkOpen) returns XDVDFS
+         * read-only/timestamp metadata and NtSetInformationFile propagates FileAttributes. */
+        if (ok) {
+            HANDLE mf = CreateFileA(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+            XBOX_IO_STATUS_BLOCK iosb;
+            XBOX_FILE_BASIC_INFORMATION fbi;
+            XBOX_FILE_NETWORK_OPEN_INFORMATION fnoi;
+            memset(&fbi, 0, sizeof fbi);
+            memset(&fnoi, 0, sizeof fnoi);
+            ok = mf != INVALID_HANDLE_VALUE &&
+                 xbox_NtQueryInformationFile(mf, &iosb, &fbi, sizeof fbi, XboxFileBasicInformation) == STATUS_SUCCESS &&
+                 fbi.FileAttributes == XBOX_FILE_ATTRIBUTE_READONLY &&
+                 (uint64_t)fbi.LastWriteTime.QuadPart == volume_time &&
+                 xbox_NtQueryInformationFile(mf, &iosb, &fnoi, sizeof fnoi, XboxFileNetworkOpenInformation) == STATUS_SUCCESS &&
+                 fnoi.FileAttributes == XBOX_FILE_ATTRIBUTE_READONLY &&
+                 (uint64_t)fnoi.LastWriteTime.QuadPart == volume_time;
+            if (mf != INVALID_HANDLE_VALUE)
+                CloseHandle(mf);
+            char copy_file[MAX_PATH];
+            snprintf(copy_file, sizeof copy_file, "%s\\CopyTarget", root);
+            HANDLE cf = ok ? CreateFileA(copy_file, GENERIC_WRITE | FILE_WRITE_ATTRIBUTES, 0, NULL,
+                                         CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
+            if (ok && cf != INVALID_HANDLE_VALUE) {
+                XBOX_FILE_BASIC_INFORMATION set_bi;
+                memset(&set_bi, 0, sizeof set_bi);
+                set_bi.FileAttributes = XBOX_FILE_ATTRIBUTE_READONLY;
+                ok = xbox_NtSetInformationFile(cf, &iosb, &set_bi, sizeof set_bi, XboxFileBasicInformation) == STATUS_SUCCESS;
+                CloseHandle(cf);
+                ok = ok && (GetFileAttributesA(copy_file) & FILE_ATTRIBUTE_READONLY) != 0;
+                SetFileAttributesA(copy_file, FILE_ATTRIBUTE_NORMAL);
+                DeleteFileA(copy_file);
+            } else {
+                ok = 0;
+            }
+        }
         DeleteFileA(file);
-        puts(ok ? "PASS: XDVDFS directory metadata" : "FAIL: XDVDFS directory metadata");
+        puts(ok ? "PASS: XDVDFS directory and file metadata" : "FAIL: XDVDFS directory and file metadata");
     }
 #endif
     RemoveDirectoryA(child); RemoveDirectoryA(path); VirtualFree(mem,0,MEM_RELEASE);
