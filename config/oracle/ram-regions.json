@@ -61,6 +61,60 @@
   ],
   "excluded_kernel_objects": [
     {
+      "id": "dsound_voice_buf_ptr_0",
+      "va": "0x004DA15A",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 0 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob'); remaining channel fields are hashed"
+    },
+    {
+      "id": "dsound_voice_buf_ptr_1",
+      "va": "0x004DA170",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 1 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob'); remaining channel fields are hashed"
+    },
+    {
+      "id": "dsound_voice_buf_ptr_2",
+      "va": "0x004DA186",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 2 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob', 0xD001A328 in xemu); remaining channel fields are hashed"
+    },
+    {
+      "id": "dsound_voice_buf_ptr_3",
+      "va": "0x004DA19C",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 3 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob', 0xD001C168 in xemu); remaining channel fields are hashed"
+    },
+    {
+      "id": "dsound_voice_buf_ptr_4",
+      "va": "0x004DA1B2",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 4 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob'); remaining channel fields are hashed"
+    },
+    {
+      "id": "dsound_voice_buf_ptr_5",
+      "va": "0x004DA1C8",
+      "size": "0x00000004",
+      "struct_type": "CDirectSoundBuffer *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound channel slot 5 buffer interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob'); remaining channel fields are hashed"
+    },
+    {
       "id": "hal_shutdown_registration",
       "va": "0x0050695C",
       "size": "0x00000010",
@@ -79,31 +133,94 @@
       "reason": "LIBCMT _mtinitlocks/_mtterm table (36 x 8-byte entries). Static locks receive slots at 0x00888BD0; lazy entries receive heap-allocated RTL_CRITICAL_SECTION pointers. The lock structures themselves are hashed."
     },
     {
-      "id": "xpp_usb_ktimer_1",
-      "va": "0x0088BE00",
-      "size": "0x00000028",
-      "struct_type": "KTIMER",
+      "id": "cursor_crt_heap_ptrs",
+      "va": "0x0088858C",
+      "size": "0x00000060",
+      "struct_type": "void *[24]",
+      "callsite_va": "0x00033404",
+      "ordinal": 0,
+      "reason": "24 CRT heap pointers to Z:\\Cursors\\*.cur payloads; shifts by 0x20 bytes when boot ZIP installer worker (0x0019B970) allocates a lazy CRT lock concurrently on multi-core hosts"
+    },
+    {
+      "id": "dsound_interface_ptr",
+      "va": "0x00888694",
+      "size": "0x00000004",
+      "struct_type": "CDirectSound *",
+      "callsite_va": "0x0039CBEF",
+      "ordinal": 15,
+      "reason": "DirectSound interface pointer allocated from Xbox kernel pool via ExAllocatePoolWithTag ('DSob', 0xD0008674 in xemu)"
+    },
+    {
+      "id": "dsound_stream_slot_0_status",
+      "va": "0x008887C8",
+      "size": "0x00000014",
+      "struct_type": "DirectSound stream slot 0 XMEDIAPACKET statuses & cursors",
+      "callsite_va": "0x0019ADFF",
+      "ordinal": 0,
+      "reason": "DirectSound music-stream slot 0 (base 0x008887BC) 3x XMEDIAPACKET completion statuses (+0x0C..+0x14) and async stream/playback cursors (+0x18..+0x1C), polled by Sleep(16) worker thread 0x0019AF80"
+    },
+    {
+      "id": "dsound_stream_slot_1_status",
+      "va": "0x0088884C",
+      "size": "0x00000014",
+      "struct_type": "DirectSound stream slot 1 XMEDIAPACKET statuses & cursors",
+      "callsite_va": "0x0019ADFF",
+      "ordinal": 0,
+      "reason": "DirectSound music-stream slot 1 (base 0x00888840) 3x XMEDIAPACKET completion statuses (+0x0C..+0x14) and async stream/playback cursors (+0x18..+0x1C), polled by Sleep(16) worker thread 0x0019AF80"
+    },
+    {
+      "id": "music_stream_buf_0_ptrs",
+      "va": "0x00888B2C",
+      "size": "0x00000014",
+      "struct_type": "MusicStreamBuffer0 (CRT heap ptrs)",
+      "callsite_va": "0x0019D6C7",
+      "ordinal": 0,
+      "reason": "CRT heap buffer pointers inside music stream object 0 (0x00888B18..0x00888B57)"
+    },
+    {
+      "id": "music_stream_buf_1_state",
+      "va": "0x00888B6C",
+      "size": "0x00000020",
+      "struct_type": "MusicStreamBuffer1 (heap ptrs + active ring half)",
+      "callsite_va": "0x0019D660",
+      "ordinal": 0,
+      "reason": "CRT heap pointers and active double-buffer ring half (0x00888B80..0x00888B8B) updated asynchronously by Sleep(16) music worker thread 0x0019AF80"
+    },
+    {
+      "id": "xpp_device_freelist_head",
+      "va": "0x00888D98",
+      "size": "0x00000004",
+      "struct_type": "DEVICE_OBJECT extension *",
+      "callsite_va": "0x003CBFBD",
+      "ordinal": 65,
+      "reason": "XPP free-list head pointing into DEVICE_OBJECT extension allocated from Xbox kernel pool via IoCreateDevice (0xD001AC70 in xemu)"
+    },
+    {
+      "id": "xpp_ohci_driver_state",
+      "va": "0x0088BDD8",
+      "size": "0x00000228",
+      "struct_type": "XPP OHCI USB driver state + 3 KTIMERs",
       "callsite_va": "0x003CC228",
       "ordinal": 113,
-      "reason": "XPP USB polling KTIMER initialized via KeInitializeTimerEx (ord 113) and armed via KeSetTimer (0x003CD58B, ord 149); stores live kernel timer list pointers and DueTime"
+      "reason": "XDK XPP OHCI USB driver internal BSS (contiguous ED/TD pointer at 0x0088BDD8, KTIMERs at 0x0088BE00/0x0088BEA0/0x0088BFA0, QEMU usb-hub descriptor buffer at 0x0088BF38, OHCI interrupt count at 0x0088BFFC); XID controller identity and report at 0x0088BDB4..0x0088BDD7 remain hashed"
     },
     {
-      "id": "xpp_usb_ktimer_2",
-      "va": "0x0088BEA0",
-      "size": "0x00000028",
-      "struct_type": "KTIMER",
-      "callsite_va": "0x003CD404",
-      "ordinal": 113,
-      "reason": "XPP USB device KTIMER initialized via KeInitializeTimerEx (ord 113) at esi+0x70 (esi=0x0088BE30); stores live kernel timer list pointers and DueTime"
+      "id": "xpp_ohci_queue_ptrs",
+      "va": "0x0088C068",
+      "size": "0x00000008",
+      "struct_type": "XPP OHCI queue pointers",
+      "callsite_va": "0x003CC9BB",
+      "ordinal": 0,
+      "reason": "XDK XPP OHCI internal queue head pointers (0x0088C068..0x0088C06F)"
     },
     {
-      "id": "xpp_usb_ktimer_3",
-      "va": "0x0088BFA0",
-      "size": "0x00000028",
-      "struct_type": "KTIMER",
-      "callsite_va": "0x003CC9AA",
-      "ordinal": 113,
-      "reason": "XPP USB KTIMER initialized via KeInitializeTimerEx (ord 113); stores live kernel timer list pointers and DueTime"
+      "id": "xpp_ohci_kinterrupt",
+      "va": "0x0088C0A0",
+      "size": "0x00000070",
+      "struct_type": "KINTERRUPT",
+      "callsite_va": "0x003CC900",
+      "ordinal": 109,
+      "reason": "OHCI KINTERRUPT initialized via KeInitializeInterrupt (ord 109) and KeConnectInterrupt (ord 98); embeds retail Xbox kernel x86 KiInterruptTemplate machine code at +0x18..+0x6F"
     },
     {
       "id": "xapi_ktimer",
@@ -113,6 +230,15 @@
       "callsite_va": "0x001951DA",
       "ordinal": 113,
       "reason": "XAPI KTIMER initialized via KeInitializeTimerEx (ord 113) and armed via KeSetTimer (0x001951A2, ord 149); stores live kernel timer list pointers and DueTime"
+    },
+    {
+      "id": "xinput_state_packet_number",
+      "va": "0x0089DE60",
+      "size": "0x00000004",
+      "struct_type": "XINPUT_STATE.dwPacketNumber",
+      "callsite_va": "0x00198AD6",
+      "ordinal": 0,
+      "reason": "OHCI 125 Hz USB poll packet counter written by XInputGetState (sub_00198980); never read by game logic, while XINPUT_STATE.Gamepad at 0x0089DE64..0x0089DE75 remains hashed"
     }
   ]
 }

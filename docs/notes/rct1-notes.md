@@ -546,3 +546,27 @@ verification results.
   - `.venv/Scripts/python.exe -m unittest recomp.test_lifter_bt_cf -v`: 7/7 passed.
   - `python tools/gates/check_conformance.py`: G4 PASS, 0 mismatches across 8,169 vectors (`codeseg=259`).
   - `RCT1SW_DIFF_ALL=1 build/Release/rct1sw.exe --verify forest_frontiers_idle`: `0x004FA0E8` matched xemu at all 4 checkpoints (`3116`, `3316`, `3716`, `4316`); `data_init_and_core_globals` dropped from 18 diff clusters to **1 single byte** (`0x004D9FC8`); `0x0088C04C` matched xemu (`bss_hot_sim_state` 53 -> 52 clusters).
+
+
+## 2026-12-25 — M2 closure: APU virtual clock, XDVDFS read-only file metadata, and 56/56 oracle parity
+- **Milestone / Gate:** M2 / G0–G6 (closed -> advancing to M3)
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `0x004D9FC8` (sound channel busy-flag bitmask fed by `CDirectSoundBuffer::GetStatus`)
+  - `0x001A4634` (`CopyFileA` -> `NtQueryInformationFile(FileNetworkOpenInformation)` on `D:\Data\game.cfg`)
+  - `0x00029419` / `0x00199620` / `0x001997A0` / `0x00899D20`–`0x00899D83` (16 KB buffered file-write buffer overwriting `Batflyer.TD4` with `Z:\Data\GAME.CFG` when `Z:\Data\game.cfg` lacked `FILE_ATTRIBUTE_READONLY`)
+  - `0x008887C8`–`0x008887DB`, `0x0088884C`–`0x0088885F` (DirectSound music-stream slots 0/1 `XMEDIAPACKET` statuses & cursors polled by `Sleep(16)` worker `0x0019AF80`)
+  - `0x0089DE60` (`XINPUT_STATE.dwPacketNumber`, OHCI 125 Hz poll counter written by `XInputGetState` at `0x00198AD6`, never read by game logic)
+- **Evidence:**
+  - `RCT1SW_DIFF_ALL=1` snapshots against xemu (`xemu-oracle-timers.exe` + `m2-timers-snapshot`) narrowed all remaining differences across the 4 MB game state to:
+    1. Real-time APU frame stepping (`apu_core.c`) causing 1-byte SFX completion skew at `0x004D9FC8`.
+    2. `NtQueryInformationFile` (`XboxFileBasicInformation`, `XboxFileNetworkOpenInformation`) returning host NTFS `FILE_ATTRIBUTE_NORMAL` instead of XDVDFS `XBOX_FILE_ATTRIBUTE_READONLY`, and `NtSetInformationFile(XboxFileBasicInformation)` ignoring `info->FileAttributes`. Consequently, `CopyFileA("D:\\Data\\game.cfg", "Z:\\Data\\game.cfg")` created a writable `Z:\Data\game.cfg` on host, allowing `sub_00029419` to overwrite `0x00899D20..0x00899D83` between ticks 0 and 60 whereas retail Xbox FATX rejects `CREATE_ALWAYS` on the read-only copy.
+    3. Remaining non-simulation XDK kernel/pool/OHCI/async-stream handles and counters documented individually in `config/oracle/ram-regions.json` (20 non-overlapping entries, all validated by `tools/oracle/plan.py` and G1/G3).
+- **Action / Fix:**
+  - `apu:` Added `mcpx_apu_set_virtual_clock()` and `mcpx_apu_step_virtual_frames()` in `third_party/xboxrecomp/src/apu/apu_core.c` / `apu.h`, stepped at 37/38 32-sample frames per 25 ms tick in `src/boot/verify.c` (commit `e15eb81`).
+  - `kernel:` Updated `third_party/xboxrecomp/src/kernel/kernel_file.c` so `NtQueryInformationFile` (`XboxFileBasicInformation`, `XboxFileNetworkOpenInformation`) reports XDVDFS `XBOX_FILE_ATTRIBUTE_READONLY` and `s_disc_volume_time` for disc handles, and `NtSetInformationFile(XboxFileBasicInformation)` applies `FileAttributes` via `SetFileInformationByHandle(FileBasicInfo)`. Extended `third_party/xboxrecomp/tests/kernel_directory/test_main.c` with a regression check for both.
+  - `oracle:` Finalized `config/oracle/ram-regions.json` exclusions (20 non-overlapping XDK/kernel/async-stream entries), recaptured `tests/golden/boot_to_title.golden.json` and `tests/golden/forest_frontiers_idle.golden.json` on xemu, marked both M2 scenarios `verified` in `config/oracle/scenarios.json`, and advanced `config/project.json` to `M3`.
+- **Verification:**
+  - `ctest --test-dir work/test-builds/kernel_directory -C Release --output-on-failure`: 2/2 passed (including XDVDFS `Basic`/`NetworkOpen` + `NtSetInformationFile` attribute propagation).
+  - `python tools/oracle/xemu_capture.py <scenario> --check`: both scenarios verified repeatable on xemu.
+  - `python tools/gates/run_gates.py --tier oracle`: **7/7 PASS** (`G0` 789 files, `G1` 7 configs/7 XBEs, `G2` 6 files/1554 lines, `G3` 0 overrides/57 seeds, `G4` 8,169 vectors / 0 mismatches, `G5` 79 `gen/` files + `--dry-run`, `G6` 2 scenarios / 56 comparisons / 0 divergences).
