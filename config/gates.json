@@ -63,7 +63,7 @@
       "name": "Visual & Framebuffer Parity",
       "tier": "pc",
       "min_milestone": "M3",
-      "command": null,
+      "command": ["python", "tools/gates/check_visual.py"],
       "description": "Verifies CPU presenter vs Vulkan renderer parity, zero Vulkan validation errors, and checkpoint visual diffs."
     },
     {

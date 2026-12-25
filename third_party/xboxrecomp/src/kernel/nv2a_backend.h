@@ -127,4 +127,12 @@ int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out);
  * the semaphore context DMA object through RAMIN. */
 void nv2a_pb_set_semaphore_target(uint32_t guest_va);
 
+/* Headless checkpoint frame capture: snapshots each presented frame (after
+ * present_sync for GPU backends, or directly after CPU rasterisation) into a
+ * host RGB24 buffer and writes P6 PPM on demand. */
+void     nv2a_pb_enable_frame_capture(int enabled);
+uint32_t nv2a_pb_flip_count(void);
+int      nv2a_pb_save_last_frame_ppm(const char *path, uint32_t *out_w,
+                                     uint32_t *out_h, uint32_t *out_flips);
+
 #endif /* NV2A_BACKEND_H */

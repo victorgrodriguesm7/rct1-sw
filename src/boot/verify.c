@@ -10,7 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <xbox/xboxrecomp.h>
+#include <nv2a_backend.h>
 #include <usb_gamepad.h>
+#include "platform/vk_nv2a.h"
 
 typedef struct MCPXAPUState MCPXAPUState;
 extern MCPXAPUState *g_apu_state;
@@ -42,6 +44,8 @@ static unsigned step_count, exclusion_count, next_point, next_tick, start_tick;
 static unsigned divergences;
 static volatile LONG pad_step;
 static const char *scenario;
+static const char *dump_frames_dir;
+static uint32_t last_dumped_flip;
 static bool probe, forest;
 static BCRYPT_ALG_HANDLE sha256;
 extern ptrdiff_t g_xbox_mem_offset;
@@ -153,12 +157,18 @@ static bool read_plan(FILE *f, const char *actual, const char *game_dir)
     return xbox_SetDiscDirectoryMetadata(game_dir, disc_time);
 }
 
+void verify_set_dump_frames_dir(const char *dir)
+{
+    dump_frames_dir = dir;
+}
+
 bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size,
                  const char *game_dir)
 {
     char cmd[160], actual[65];
-    if (strcmp(id, "boot_to_title") && strcmp(id, "forest_frontiers_idle")) {
-        fprintf(stderr, "Unknown M2 scenario\n");
+    if (strcmp(id, "boot_to_title") && strcmp(id, "forest_frontiers_idle") &&
+        strcmp(id, "ride_build_and_test")) {
+        fprintf(stderr, "Unknown scenario: %s\n", id);
         return false;
     }
     probe = diagnostic;
@@ -176,7 +186,7 @@ bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size,
         return false;
     }
     scenario = id;
-    forest = !strcmp(id, "forest_frontiers_idle");
+    forest = !strcmp(id, "forest_frontiers_idle") || !strcmp(id, "ride_build_and_test");
     usb_gamepad_replay = replay;
     _putenv_s("RECOMP_UNIMPL_TRAP", "1");
     if (!getenv("RECOMP_WATCHDOG_SECS"))
@@ -331,7 +341,36 @@ void recomp_call_profile_hit(uint32_t va)
             }
         }
         printf("[%s] %s tick=%u regions=%d\n", probe ? "PROBE" : "VERIFY", scenario, point->tick, REGIONS);
+        if (dump_frames_dir) {
+            /* Allow the NV2A poll thread to complete any in-flight flip before snapshotting. */
+            uint32_t flips = nv2a_pb_flip_count();
+            for (int w = 0; w < 125 && flips == last_dumped_flip; ++w) {
+                Sleep(2); /* drift-ok: wait for async NV2A flip during --dump-frames */
+                flips = nv2a_pb_flip_count();
+            }
+            char fpath[512];
+            uint32_t fw = 0, fh = 0, ff = 0;
+            snprintf(fpath, sizeof(fpath), "%s/%u.ppm", dump_frames_dir, point->tick);
+            if (nv2a_pb_save_last_frame_ppm(fpath, &fw, &fh, &ff)) {
+                last_dumped_flip = ff;
+                printf("[FRAME] %s tick=%u %ux%u flips=%u path=%s\n",
+                       scenario, point->tick, fw, fh, ff, fpath);
+            } else {
+                fprintf(stderr, "[FRAME FAIL] %s tick=%u no frame available (flips=%u)\n",
+                        scenario, point->tick, flips);
+                _exit(7);
+            }
+        }
         if (++next_point == CHECKPOINTS) {
+            if (vk_nv2a_active()) {
+                uint32_t v_errs = vk_nv2a_validation_errors();
+                uint32_t v_draws = vk_nv2a_draw_count();
+                vk_nv2a_print_summary();
+                if (v_errs > 0 || v_draws == 0) {
+                    fprintf(stderr, "[VK FAIL] validation_errors=%u draws=%u\n", v_errs, v_draws);
+                    _exit(8);
+                }
+            }
             if (divergences) {
                 fprintf(stderr, "[VERIFY FAIL] %s divergences=%u\n", scenario, divergences);
                 _exit(6);

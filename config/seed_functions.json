@@ -280,6 +280,131 @@
       "start": "0x00172706",
       "end": "0x0017272E",
       "note": "Indexed jump at 0x001726D1, slot 0x001726E4. The probe reached missing target 0x001726F2 after 325 boundaries. Capstone covered the entire range through the shared tail at 0x0017270E."
+    },
+    {
+      "start": "0x0018E681",
+      "end": "0x0018E8AA",
+      "note": "Xbox radial menu window callback referenced at 0x0018E644, reached at boundary 266 during ride_build_and_test probe. Capstone decoded all 553 bytes through ret at 0x0018E8A9."
+    },
+    {
+      "start": "0x0018E42C",
+      "end": "0x0018E434",
+      "note": "Tail-jump target for radial menu sector 8 (je 0x0018E42C at 0x0018E7E3). Capstone decoded all 8 bytes (push esi; call 0x3bed6; pop esi; ret)."
+    },
+    {
+      "start": "0x00062264",
+      "end": "0x0006237F",
+      "note": "USD currency formatter (with cents) in table at 0x00061BA8, called via 0x00061B9F at boundary 266 during ride_build_and_test probe. Capstone decoded all 109 instructions through ret at 0x0006237E."
+    },
+    {
+      "start": "0x00062D84",
+      "end": "0x00062E90",
+      "note": "USD currency formatter (whole units) in table at 0x00061BEC (sibling to 0x00062264). Capstone decoded all 106 instructions through ret at 0x00062E8F."
+    },
+    {
+      "start": "0x001863C0",
+      "end": "0x0018641B",
+      "note": "Shortcut action table entry 0 at 0x0018633C (close top window on BLACK button), reached at boundary 266 during ride_build_and_test probe. Capstone decoded all 91 bytes through ret at 0x0018641A."
+    },
+    {
+      "start": "0x00035AEC",
+      "end": "0x00035C6F",
+      "note": "Isometric paint rotation table entry 0 at 0x00035ADC (sibling to 0x00035C6F/0x00035E00/0x00035F93), reached at boundary 286 during ride_build_and_test probe. Capstone decoded all 87 instructions through ret at 0x00035C6E, with conditional jump to shared tail 0x00036124."
+    },
+    {
+      "start": "0x00036124",
+      "end": "0x00036126",
+      "note": "Shared carry-return tail (stc; ret) reached from jae 0x00036124 inside 0x00035AEC. Capstone decoded all 2 bytes."
+    },
+    {
+      "start": "0x00061BCC",
+      "end": "0x00061BE6",
+      "note": "String-format dispatch entry for whole-unit currency (calls [ebx*4+0x61BE8], tails to 0x000619B9), reached at boundary 294 when opening Build New Ride in ride_build_and_test probe. Capstone decoded all 26 bytes."
+    },
+    {
+      "start": "0x000526F1",
+      "end": "0x00052AF2",
+      "note": "Ride construction/placement window callback referenced at 0x0005257C, reached at boundary 397 on clicking 'Build this...' in ride_build_and_test probe. Capstone decoded all 1025 bytes through ret at 0x00052AF1."
+    },
+    {
+      "start": "0x00056B91",
+      "end": "0x00056BF9",
+      "note": "External branch target (je 0x00056B91 at 0x0005271A) from ride construction window callback 0x000526F1. Capstone decoded all 104 bytes through ret at 0x00056BF8."
+    },
+    {
+      "start": "0x00052F47",
+      "end": "0x00053055",
+      "note": "Helper called by ride construction window callback 0x000526F1. Capstone decoded all 270 bytes through ret at 0x00053054."
+    },
+    {
+      "start": "0x00053055",
+      "end": "0x000530AB",
+      "note": "Helper called by ride construction window callback 0x000526F1. Capstone decoded all 86 bytes through tail jump to 0x0018B8C2 at 0x000530A6."
+    },
+    {
+      "start": "0x00173EF5",
+      "end": "0x001741A8",
+      "note": "Ride construction preview/paint window callback referenced at 0x001768B8, reached at boundary 397 on clicking 'Build this...' in ride_build_and_test probe. Capstone decoded all 691 bytes through ret at 0x001741A7 (including inline 4-entry jump table at 0x00174044)."
+    },
+    {
+      "start": "0x00172A91",
+      "end": "0x00173EF5",
+      "note": "Ride construction/placement window event handler paired with 0x00173EF5, reached at boundary 397 in ride_build_and_test probe. Capstone decoded all 5220 bytes through ret at 0x00173EF4."
+    },
+    {
+      "start": "0x001776AB",
+      "end": "0x00177849",
+      "note": "Helper called by ride construction event handler 0x00172A91. Capstone decoded all 414 bytes through ret at 0x00177848."
+    },
+    {
+      "start": "0x00177849",
+      "end": "0x00177B55",
+      "note": "Helper called by ride construction event handler 0x00172A91. Capstone decoded all 780 bytes through ret at 0x00177B54 (including tails 0x00177AB3 and 0x00177ABE)."
+    },
+    {
+      "start": "0x002881F0",
+      "end": "0x00288EFB",
+      "note": "CODESEG Haunted House flat-ride paint rotation 0 (mov edi,0; jmp [ebp*4+0x2881FC]), sibling to 0x00288280 reached at boundary 398 in ride_build_and_test probe. Capstone decoded through ret at 0x00288EFA."
+    },
+    {
+      "start": "0x00288220",
+      "end": "0x00288EFB",
+      "note": "CODESEG Haunted House flat-ride paint rotation 1 (mov edi,1; jmp [ebp*4+0x28822C]), sibling to 0x00288280 reached at boundary 398 in ride_build_and_test probe. Capstone decoded through ret at 0x00288EFA."
+    },
+    {
+      "start": "0x00288250",
+      "end": "0x00288EFB",
+      "note": "CODESEG Haunted House flat-ride paint rotation 2 (mov edi,2; jmp [ebp*4+0x28825C]), sibling to 0x00288280 reached at boundary 398 in ride_build_and_test probe. Capstone decoded through ret at 0x00288EFA."
+    },
+    {
+      "start": "0x00288280",
+      "end": "0x00288EFB",
+      "note": "CODESEG Haunted House flat-ride paint rotation 3 (mov edi,3; jmp [ebp*4+0x28828C]), reached at boundary 398 in ride_build_and_test probe. Capstone decoded through ret at 0x00288EFA."
+    },
+    {
+      "start": "0x00172954",
+      "end": "0x00172A91",
+      "note": "Track/ride tile placement rotation case 0, reached at boundary 421 on placing Haunted House in ride_build_and_test probe. Capstone decoded through ret at 0x00172A90 (including inline jump table at 0x001729AC)."
+    },
+    {
+      "start": "0x00172960",
+      "end": "0x00172A91",
+      "note": "Track/ride tile placement rotation case 1 (sibling to 0x00172954). Capstone decoded through ret at 0x00172A90."
+    },
+    {
+      "start": "0x0017296C",
+      "end": "0x00172A91",
+      "note": "Track/ride tile placement rotation case 2 (sibling to 0x00172954). Capstone decoded through ret at 0x00172A90."
+    },
+    {
+      "start": "0x00172978",
+      "end": "0x00172A91",
+      "note": "Track/ride tile placement rotation case 3 (sibling to 0x00172954). Capstone decoded through ret at 0x00172A90."
+    },
+    {
+      "start": "0x00026C9E",
+      "end": "0x00026CD9",
+      "note": "Floating money-effect sprite paint callback referenced at 0x00026C50, reached at boundary 421 on placing Haunted House in ride_build_and_test probe. Capstone decoded all 59 bytes through ret at 0x00026CD8."
     }
   ]
 }

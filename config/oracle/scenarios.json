@@ -24,10 +24,10 @@
     {
       "id": "ride_build_and_test",
       "milestone": "M3",
-      "status": "planned",
+      "status": "verified",
       "description": "Scripted controller inputs to build and open a gentle ride, then advance 600 ticks.",
       "checkpoint_ticks": [0, 200, 400, 600],
-      "input_script": "TBD_IN_M3",
+      "input_script": "config/oracle/ride_build_and_test.input.json",
       "golden_file": "tests/golden/ride_build_and_test.golden.json"
     },
     {

@@ -87,7 +87,13 @@ def add_seeds(toolkit, gen, xbe, digest, seeds_path, chunks):
     bodies = ['#define RECOMP_GENERATED_CODE', '#include "recomp_callbacks.h"', '#include <math.h>']
     for va, info in sorted(added.items()):
         insns, _ = batch.translator.decode_function(va, info["end"])
-        require(insns and sum(i.size for i in insns) == info["size"]
+        gaps_ok = all(
+            a.address + a.size == b.address or a.is_terminator
+            for a, b in zip(insns, insns[1:])
+        )
+        require(insns and insns[0].address == va
+                and insns[-1].address + insns[-1].size == info["end"]
+                and gaps_ok
                 and (insns[-1].is_terminator or info["end"] in names), f"incomplete decode at 0x{va:08X}")
         code = batch.translator.translate_function(va, info)
         require(code and "RECOMP_UNIMPL" not in code, f"unlifted code at 0x{va:08X}")

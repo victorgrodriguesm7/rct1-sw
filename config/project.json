@@ -4,7 +4,7 @@
   "title_id": "4947002E",
   "paradigm": "tier2-static-recomp",
   "toolkit": "xboxrecomp",
-  "current_milestone": "M3",
+  "current_milestone": "M4",
   "primary_target": {
     "filename": "rct_american.xbe",
     "sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",

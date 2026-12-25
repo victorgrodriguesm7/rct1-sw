@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import ctypes
+from ctypes import wintypes
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -187,38 +189,158 @@ def clock_state_profile(config, eeprom):
     return config
 
 
-def load_clock_state(control, stream):
-    def request(command, arguments=None):
-        packet = {"execute": command, "id": command}
+def capture_profile(config):
+    """Configure xemu for an exact 640x480 clean client capture without UI chrome."""
+    config = re.sub(r"(?ms)^\[display(?:\.[^\]]+)?\][^\n]*(?:\n|\Z).*?(?=^\[|\Z)", "", config)
+    config = re.sub(r"(?ms)^\[general\.updates\][^\n]*(?:\n|\Z).*?(?=^\[|\Z)", "", config)
+    section = (
+        "\n[general.updates]\n"
+        "check = false\n\n"
+        "[display]\n"
+        "filtering = 'nearest'\n\n"
+        "[display.window]\n"
+        "startup_size = '640x480'\n"
+        "last_width = 640\n"
+        "last_height = 480\n\n"
+        "[display.ui]\n"
+        "show_menubar = false\n"
+        "show_notifications = false\n"
+        "hide_cursor = true\n"
+        "fit = 'stretch'\n"
+    )
+    return config.rstrip() + "\n" + section
+
+
+def capture_window_ppm(pid: int, path: Path):
+    """Capture the exact client-area pixels of xemu's top-level window as P6 PPM."""
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def enum_cb(hwnd, _lp):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        wpid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
+        if wpid.value == pid:
+            rect = wintypes.RECT()
+            if user32.GetClientRect(hwnd, ctypes.byref(rect)):
+                w = rect.right - rect.left
+                h = rect.bottom - rect.top
+                if w >= 320 and h >= 240:
+                    found.append((hwnd, w, h))
+        return True
+
+    user32.EnumWindows(enum_cb, 0)
+    require(found, f"Could not find visible xemu window for PID {pid}")
+    hwnd, w, h = found[0]
+
+    hdc_win = user32.GetDC(hwnd)
+    hdc_mem = gdi32.CreateCompatibleDC(hdc_win)
+    hbmp = gdi32.CreateCompatibleBitmap(hdc_win, w, h)
+    old = gdi32.SelectObject(hdc_mem, hbmp)
+    try:
+        # PW_CLIENTONLY (1) | PW_RENDERFULLCONTENT (2) captures GPU-accelerated surfaces.
+        ok = user32.PrintWindow(hwnd, hdc_mem, 3)
+        require(ok, "Win32 PrintWindow failed on xemu window")
+
+        class BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [
+                ("biSize", wintypes.DWORD),
+                ("biWidth", wintypes.LONG),
+                ("biHeight", wintypes.LONG),
+                ("biPlanes", wintypes.WORD),
+                ("biBitCount", wintypes.WORD),
+                ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD),
+                ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG),
+                ("biClrUsed", wintypes.DWORD),
+                ("biClrImportant", wintypes.DWORD),
+            ]
+
+        bmi = BITMAPINFOHEADER()
+        bmi.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+        bmi.biWidth = w
+        bmi.biHeight = -h  # top-down DIB
+        bmi.biPlanes = 1
+        bmi.biBitCount = 32
+        bmi.biCompression = 0  # BI_RGB
+        buf = ctypes.create_string_buffer(w * h * 4)
+        lines = gdi32.GetDIBits(hdc_mem, hbmp, 0, h, buf, ctypes.byref(bmi), 0)
+        require(lines == h, f"GetDIBits returned {lines} != {h}")
+    finally:
+        gdi32.SelectObject(hdc_mem, old)
+        gdi32.DeleteObject(hbmp)
+        gdi32.DeleteDC(hdc_mem)
+        user32.ReleaseDC(hwnd, hdc_win)
+
+    raw = buf.raw
+    rgb = bytearray(w * h * 3)
+    rgb[0::3] = raw[2::4]  # R
+    rgb[1::3] = raw[1::4]  # G
+    rgb[2::3] = raw[0::4]  # B
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"P6\n{w} {h}\n255\n".encode("ascii") + bytes(rgb))
+
+
+class QmpClient:
+    """Minimal synchronous QMP client for snapshot restore."""
+
+    def __init__(self, control, stream, pid: int):
+        self.control = control
+        self.stream = stream
+        self.pid = pid
+        self._ready = False
+        self._seq = 0
+
+    def ensure_ready(self):
+        if not self._ready:
+            self.request("qmp_capabilities")
+            self._ready = True
+
+    def request(self, command, arguments=None):
+        self._seq += 1
+        req_id = f"{command}_{self._seq}"
+        packet = {"execute": command, "id": req_id}
         if arguments is not None:
             packet["arguments"] = arguments
-        control.sendall(json.dumps(packet).encode("utf-8") + b"\n")
-        while line := stream.readline():
+        self.control.sendall(json.dumps(packet).encode("utf-8") + b"\n")
+        while line := self.stream.readline():
             response = json.loads(line)
-            if response.get("id") == command:
+            if response.get("id") == req_id:
                 require("return" in response, f"QMP {command} failed: {response.get('error')}")
                 return response["return"]
         raise ConnectionError(f"xemu closed QMP while running {command}")
 
-    request("qmp_capabilities")
+    def screendump(self, path: Path):
+        time.sleep(0.05)  # allow xemu's display thread to present the paused frame
+        capture_window_ppm(self.pid, path)
+
+
+def load_clock_state(qmp: QmpClient):
+    qmp.ensure_ready()
     deadline = time.monotonic() + 30
     while True:
-        devices = request("human-monitor-command", {"command-line": "info usb"})
+        devices = qmp.request("human-monitor-command", {"command-line": "info usb"})
         if "Xbox" in devices or "Gamepad" in devices:
             break
         require(time.monotonic() < deadline, "The snapshot gamepad did not initialize")
         time.sleep(0.25)
-    result = request("human-monitor-command", {"command-line": "loadvm m2clock"})
+    result = qmp.request("human-monitor-command", {"command-line": "loadvm m2clock"})
     require(not result, f"Could not restore m2clock: {result}")
 
 
 @contextmanager
-def launch(exe, config, iso, epoch, trace=None, clock_state=None):
+def launch(exe, config, iso, epoch, trace=None, clock_state=None, dump_frames=False):
     # A disposable config, snapshot disk and private loopback ports keep the
     # capture separate from an existing interactive emulator session.
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         cfg = Path(tmp) / "xemu.toml"
         profile = neutral_keyboard(config.read_text(encoding="utf-8"))
+        if dump_frames:
+            profile = capture_profile(profile)
         if clock_state is not None:
             disk = Path(tmp) / "boot.qcow2"
             eeprom = Path(tmp) / "boot.eeprom"
@@ -254,14 +376,15 @@ def launch(exe, config, iso, epoch, trace=None, clock_state=None):
                     info = json.loads(stream.readline())["QMP"]["version"]
                     version = info["qemu"]
                     version_id = ".".join(str(version[k]) for k in ("major", "minor", "micro"))
+                    qmp_client = QmpClient(control, stream, proc.pid)
                     with connect(proc, gdb) as sock:
                         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                         remote = Remote(sock)
                         with remote.reader:
                             if clock_state is not None:
-                                load_clock_state(control, stream)
+                                load_clock_state(qmp_client)
                                 print("[xemu] Restored m2clock after controller initialization", flush=True)
-                            yield remote, version_id
+                            yield remote, qmp_client, version_id
             finally:
                 if proc.poll() is None:
                     proc.terminate()
@@ -272,8 +395,28 @@ def launch(exe, config, iso, epoch, trace=None, clock_state=None):
                         proc.wait()
 
 
-def capture(plan, remote, xbe, snapshots, expected):
+def parse_ppm_header(data: bytes):
+    require(data.startswith(b"P6\n") or data.startswith(b"P6 "), "Not a binary P6 PPM")
+    idx = 2
+    tokens = []
+    while len(tokens) < 3:
+        while idx < len(data) and data[idx] in b" \t\r\n":
+            idx += 1
+        if idx < len(data) and data[idx:idx + 1] == b"#":
+            idx = data.index(b"\n", idx) + 1
+            continue
+        start = idx
+        while idx < len(data) and data[idx] not in b" \t\r\n":
+            idx += 1
+        tokens.append(int(data[start:idx]))
+    w, h, maxval = tokens
+    require(w > 0 and h > 0 and maxval == 255, f"Invalid PPM header {tokens}")
+    return w, h
+
+
+def capture(plan, remote, qmp_client, xbe, snapshots, expected, dump_frames=False):
     checks = []
+    frame_checks = []
     inputs = {step["tick"]: step["payload"] for step in plan.steps}
     payload = None
     # Pin KeTickCount (kernel ordinal 156, thunk slot 0x003D3668) to a
@@ -313,7 +456,7 @@ def capture(plan, remote, xbe, snapshots, expected):
         tick = absolute - plan.start
         if tick not in plan.ticks:
             continue
-        if plan.name == "forest_frontiers_idle":
+        if plan.name in ("forest_frontiers_idle", "ride_build_and_test"):
             require(remote.read(0x5024A4, 7).lower() == b"sc0.sc4"
                     and remote.read(0x6F6978, 16).lower() == b"forest frontiers",
                     f"Forest Frontiers not loaded at tick {tick}")
@@ -337,8 +480,15 @@ def capture(plan, remote, xbe, snapshots, expected):
                         offset = next(i for i in range(size) if not skip[i] and old[i] != buf[i])
                         print(f"[xemu] tick={tick} region={key} first_va=0x{va + offset:08X}")
         checks.append(dict(tick=tick, sha256=hashes))
+        if dump_frames:
+            fpath = OUT / plan.name / str(tick) / "xemu_frame.ppm"
+            qmp_client.screendump(fpath)
+            fdata = fpath.read_bytes()
+            fw, fh = parse_ppm_header(fdata)
+            frame_checks.append(dict(tick=tick, width=fw, height=fh, xemu_ppm_sha256=sha(fdata)))
+            print(f"[xemu] {plan.name} tick={tick} frame={fw}x{fh} sha256={frame_checks[-1]['xemu_ppm_sha256'][:12]}", flush=True)
         print(f"[xemu] {plan.name} tick={tick} regions={len(hashes)}", flush=True)
-    return checks
+    return checks, frame_checks
 
 
 def file_digest(path):
@@ -358,6 +508,8 @@ def main():
                         help="Restore m2clock from a local boot.qcow2 and boot.eeprom pair")
     parser.add_argument("--trace-blocks", action="store_true",
                         help="Save private TCG translation logs under work/oracle_out")
+    parser.add_argument("--dump-frames", action="store_true",
+                        help="Capture xemu QMP screendump PPMs under work/oracle_out and publish .visual.json")
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--snapshots", action="store_true")
     options.add_argument("--check", action="store_true",
@@ -376,8 +528,22 @@ def main():
     exe = Path(args.xemu).resolve()
     trace = OUT / f"{plan.name}.tcg" if args.trace_blocks else None
     with launch(exe, args.config, iso, plan.epoch, trace,
-                clock_state=args.restore_clock_state) as (remote, version):
-        checks = capture(plan, remote, xbe, args.snapshots, expected)
+                clock_state=args.restore_clock_state, dump_frames=args.dump_frames) as (remote, qmp_client, version):
+        checks, frame_checks = capture(plan, remote, qmp_client, xbe, args.snapshots, expected,
+                                       dump_frames=args.dump_frames)
+    with (OUT / "xemu.log").open("rb") as log:
+        build = log.readline().decode("ascii").strip()
+    require(build.startswith("xemu_version: "), "Missing xemu version")
+    oracle_ver = (f"{build}, QEMU {version}, sha256 {file_digest(exe)}, "
+                  f"icount {ICOUNT}, seed 1")
+    if args.dump_frames and frame_checks:
+        visual_path = ROOT / "tests/golden" / f"{plan.name}.visual.json"
+        visual_doc = dict(plan.metadata, oracle_version=oracle_ver,
+                          timestamp=datetime.now(timezone.utc).isoformat(),
+                          frames=frame_checks)
+        pending_v = OUT / f"{plan.name}.visual.pending.json"
+        pending_v.write_text(json.dumps(visual_doc, indent=2) + "\n", encoding="utf-8")
+        os.replace(pending_v, visual_path)
     if expected is not None:
         mismatches = [(a["tick"], key) for a, b in zip(expected, checks)
                       for key in plan.regions if a["sha256"][key] != b["sha256"][key]]
@@ -388,11 +554,7 @@ def main():
             sys.exit(f"Unstable reference at tick={tick} region={key}")
         return
     # Publish only after every stop and RAM read has completed.
-    with (OUT / "xemu.log").open("rb") as log:
-        build = log.readline().decode("ascii").strip()
-    require(build.startswith("xemu_version: "), "Missing xemu version")
-    result = dict(plan.metadata, oracle_version=f"{build}, QEMU {version}, sha256 {file_digest(exe)}, "
-                  f"icount {ICOUNT}, seed 1",
+    result = dict(plan.metadata, oracle_version=oracle_ver,
                   timestamp=datetime.now(timezone.utc).isoformat(), checkpoints=checks)
     pending = OUT / f"{plan.name}.pending.json"
     pending.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

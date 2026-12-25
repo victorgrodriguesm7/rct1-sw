@@ -570,3 +570,33 @@ verification results.
   - `ctest --test-dir work/test-builds/kernel_directory -C Release --output-on-failure`: 2/2 passed (including XDVDFS `Basic`/`NetworkOpen` + `NtSetInformationFile` attribute propagation).
   - `python tools/oracle/xemu_capture.py <scenario> --check`: both scenarios verified repeatable on xemu.
   - `python tools/gates/run_gates.py --tier oracle`: **7/7 PASS** (`G0` 789 files, `G1` 7 configs/7 XBEs, `G2` 6 files/1554 lines, `G3` 0 overrides/57 seeds, `G4` 8,169 vectors / 0 mismatches, `G5` 79 `gen/` files + `--dry-run`, `G6` 2 scenarios / 56 comparisons / 0 divergences).
+
+
+## 2026-12-25 — M3 closure: Vulkan NV2A backend, interactive gameplay, ride_build_and_test 84/84 parity, and Gate G7
+- **Milestone / Gate:** M3 / G0–G7 (closed -> advancing to M4)
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `0x0018E681..0x0018E8AA`, `0x0018E42C..0x0018E434` (B-button radial menu callback & tail)
+  - `0x001863C0..0x0018641B` (BLACK button close-window shortcut)
+  - `0x00062264..0x0006237F`, `0x00062D84..0x00062E90`, `0x00061BCC..0x00061BE6` (USD currency formatters)
+  - `0x00035AEC..0x00035C6F`, `0x00036124..0x00036126` (isometric paint rotation 0 + `stc; ret` tail)
+  - `0x000526F1..0x00052AF2`, `0x00056B91..0x00056BF9`, `0x00052F47..0x00053055`, `0x00053055..0x000530AB` (ride construction window & helpers)
+  - `0x00173EF5..0x001741A8`, `0x00172A91..0x00173EF5`, `0x001776AB..0x00177849`, `0x00177849..0x00177B55` (ride placement preview/event window & helpers)
+  - `0x002881F0..0x00288EFB`, `0x00288220..0x00288EFB`, `0x00288250..0x00288EFB`, `0x00288280..0x00288EFB` (CODESEG Haunted House flat-ride paint rotations 0–3)
+  - `0x00172954..0x00172A91`, `0x00172960..0x00172A91`, `0x0017296C..0x00172A91`, `0x00172978..0x00172A91` (track/ride tile placement rotation cases 0–3)
+  - `0x00026C9E..0x00026CD9` (floating `-$340` money-effect paint callback)
+- **Evidence:**
+  - `nv2a_pb_exec.c:965` zeroed `s_gpu.texs[0].palette` inside `nv2a_backend_decode_texture()`, which broke RCT1's 8-bit palettised isometric viewport on GPU backends; restoring `saved.palette` and enabling `RECOMP_STRIP_ALT_WINDING=1` produced pixel-accurate Vulkan output.
+  - `xemu_capture.py --dump-frames` captured 640×480 reference frames via Win32 `PrintWindow` (with chromeless 640×480 `xemu.toml` and update check disabled) and published SHA-256 visual manifests (`tests/golden/*.visual.json`) for all 3 scenarios.
+  - `ride_build_and_test` (`config/oracle/ride_build_and_test.input.json`) drives Forest Frontiers through genuine OHCI USB reports to open the B-button radial menu, select Haunted House ($340), place the ride + Entrance + Exit, and click the green Open button (`0 people on ride`), then advances 600 ticks (`[0, 200, 400, 600]`).
+  - `tools/lift_seeds.py` updated to allow bounded functions with inline jump tables after unconditional terminators (`0x00173EF5`, `0x00172954`).
+- **Action / Fix:**
+  - `nv2a:` Implemented dynamic Vulkan 1.0 NV2A backend in `src/platform/vk_nv2a.c` / `vk_nv2a.h` / `vk_minimal.h` + pure SPIR-V shader generator `tools/gen_vk_shaders.py` -> `src/platform/vk_nv2a_shaders.h` (64-slot texture/pipeline caches, 8-op alpha test, `present_sync` readback, `VK_LAYER_KHRONOS_validation` support). Fixed palettised texture decode and added thread-safe PPM frame capture in `third_party/xboxrecomp/src/kernel/nv2a_pb_exec.c` / `nv2a_backend.h`.
+  - `boot:` Updated `src/boot/main.c` and `src/boot/verify.c` with `--renderer <vulkan|cpu>`, `--dump-frames <dir>`, `--vk-validation`, and interactive PC playable mode (Vulkan + Win32 FB window + OHCI XInput/keyboard).
+  - `seeds:` Registered 19 Capstone-verified bounded callbacks (76 total seeds, 14,487 dispatch entries) in `config/seed_functions.json` and regenerated `gen/` via `tools/regen.py --add-seeds`.
+  - `oracle:` Captured and verified `tests/golden/ride_build_and_test.golden.json` + `tests/golden/*.visual.json`; marked `ride_build_and_test` `verified` in `config/oracle/scenarios.json`.
+  - `gates:` Implemented Gate G7 (`tools/gates/check_visual.py`) and wired it in `config/gates.json`.
+- **Verification:**
+  - `python tools/oracle/xemu_capture.py ride_build_and_test --check`: 28/28 comparisons, 0 divergences.
+  - `python tools/gates/check_visual.py`: **G7 PASS** — 3 scenarios, 12 checkpoints, 7,138 Vulkan draws on AMD Radeon RX 6650 XT, 0 Vulkan errors, 12 xemu frame diffs verified (`cpu_vs_vk_mae`: `0.00–1.16/255`; `vk_vs_xemu_mae` on title/gameplay frames: `1.26–2.75/255`).
+  - `python tools/gates/run_gates.py --tier oracle`: **G0–G6 PASS** (3 scenarios, 84/84 RAM comparisons, 0 divergences).

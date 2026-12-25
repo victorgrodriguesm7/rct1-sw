@@ -1,0 +1,37 @@
+{
+  "scenario_id": "ride_build_and_test",
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "input_sha256": "ee165f9820f7a7992ffe0befcd6da79976afaee8df5bb17d0640bc4d46f3f3d4",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "regions_sha256": "f7d02d0a25a1aa74db0c8b682fdeab0ee083b0badb69f367eac8697ac905e5d2",
+  "boundary_va": "0x00195790",
+  "oracle_tool": "xemu",
+  "oracle_version": "xemu_version: 0.0.0, QEMU 10.2.0, sha256 b3f916c26d09eb3949acaf92fe210dc723d02d239cb0921201c3f22bbadca571, icount shift=1,sleep=off, seed 1",
+  "timestamp": "2026-12-25T15:06:06.111039+00:00",
+  "frames": [
+    {
+      "tick": 0,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "61b2698b0dac88900f85e6e7fb03e6ee295b326f60a7bdd4ba88a294f0b4ab25"
+    },
+    {
+      "tick": 200,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "21c98fcce1f06e8560b15b6f34ae948ab43a2b5ff843df3af9006ef9228b229e"
+    },
+    {
+      "tick": 400,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "93baba5a9c0500086edf6977d6125de1c5801ea776b95c0ff47aa8704dce0ac2"
+    },
+    {
+      "tick": 600,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "0276e847eb25095cdaf29053d75d85bf1baddc1fc715a01c5325677edc6af034"
+    }
+  ]
+}

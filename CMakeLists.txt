@@ -52,6 +52,7 @@ set(RCT1SW_SOURCES
     src/boot/main.c
     src/boot/verify.c
     src/overrides/recomp_manual.c
+    src/platform/vk_nv2a.c
 )
 
 add_executable(rct1sw ${RCT1SW_SOURCES})

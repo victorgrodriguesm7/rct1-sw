@@ -1,0 +1,37 @@
+{
+  "scenario_id": "forest_frontiers_idle",
+  "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+  "input_sha256": "2619410bc5b4f303d74bfd054ec2153599fa0566aea1942f7675600f97d110e9",
+  "rtc_epoch_utc": "2003-03-25T12:00:00Z",
+  "regions_sha256": "f7d02d0a25a1aa74db0c8b682fdeab0ee083b0badb69f367eac8697ac905e5d2",
+  "boundary_va": "0x00195790",
+  "oracle_tool": "xemu",
+  "oracle_version": "xemu_version: 0.0.0, QEMU 10.2.0, sha256 b3f916c26d09eb3949acaf92fe210dc723d02d239cb0921201c3f22bbadca571, icount shift=1,sleep=off, seed 1",
+  "timestamp": "2026-12-25T12:18:42.382784+00:00",
+  "frames": [
+    {
+      "tick": 0,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "f8d0b4d1710056ec64ad08a82eb6417fb11ddcdd634c2d3c35a3bec3f38d2bf7"
+    },
+    {
+      "tick": 100,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "d1d5820da6c68073b2241b0680f606aaab8a0329fc5fe267d37540c313364fa7"
+    },
+    {
+      "tick": 300,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "7c49cbac9bddcece08dd2d7fb264917803785a91eb32151b2f57fe965c49de4e"
+    },
+    {
+      "tick": 600,
+      "width": 640,
+      "height": 480,
+      "xemu_ppm_sha256": "e328c9527c70b3aa2a9dfab143b9c1bffb9b62c27ada46fc0fb50de46582ec16"
+    }
+  ]
+}

@@ -675,6 +675,112 @@ static uint32_t surface_bpp(void)
  * the sequence. */
 static int s_flip_dumping;
 
+/* ---- Headless checkpoint frame capture (RGB24 P6 PPM) ----------------- */
+static volatile int      s_cap_enabled;
+static volatile uint32_t s_cap_flips;
+static uint8_t          *s_cap_rgb;
+static uint32_t          s_cap_w, s_cap_h;
+#if defined(_WIN32)
+static SRWLOCK           s_cap_lock = SRWLOCK_INIT;
+#define CAP_LOCK_EX()    AcquireSRWLockExclusive(&s_cap_lock)
+#define CAP_UNLOCK_EX()  ReleaseSRWLockExclusive(&s_cap_lock)
+#define CAP_LOCK_SH()    AcquireSRWLockShared(&s_cap_lock)
+#define CAP_UNLOCK_SH()  ReleaseSRWLockShared(&s_cap_lock)
+#else
+static pthread_mutex_t   s_cap_lock = PTHREAD_MUTEX_INITIALIZER;
+#define CAP_LOCK_EX()    pthread_mutex_lock(&s_cap_lock)
+#define CAP_UNLOCK_EX()  pthread_mutex_unlock(&s_cap_lock)
+#define CAP_LOCK_SH()    pthread_mutex_lock(&s_cap_lock)
+#define CAP_UNLOCK_SH()  pthread_mutex_unlock(&s_cap_lock)
+#endif
+
+void nv2a_pb_enable_frame_capture(int enabled)
+{
+    s_cap_enabled = enabled ? 1 : 0;
+}
+
+uint32_t nv2a_pb_flip_count(void)
+{
+    return s_cap_flips;
+}
+
+static void capture_surface_rgb(void)
+{
+    const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
+    int drawn = s_gpu.drawn_offset != 0;
+    uint32_t offset = drawn ? s_gpu.drawn_offset : s_gpu.color_offset;
+    uint32_t pitch = drawn ? s_gpu.drawn_pitch : s_gpu.pitch;
+    uint32_t cx = drawn ? s_gpu.drawn_x : s_gpu.clip_x;
+    uint32_t cy = drawn ? s_gpu.drawn_y : s_gpu.clip_y;
+    uint32_t w = drawn ? s_gpu.drawn_w : s_gpu.clip_w;
+    uint32_t h = drawn ? s_gpu.drawn_h : s_gpu.clip_h;
+    uint32_t bpp = drawn ? s_gpu.drawn_bpp : surface_bpp();
+    uint32_t base_va;
+
+    if (!s_cap_enabled || !offset || !pitch || !w || !h || (bpp != 2 && bpp != 4))
+        return;
+    base_va = dma_resolve(offset);
+    if (!guest_span_ok(base_va, (cy + h) * pitch))
+        return;
+
+    CAP_LOCK_EX();
+    if (!s_cap_rgb || s_cap_w != w || s_cap_h != h) {
+        uint8_t *buf = (uint8_t *)realloc(s_cap_rgb, (size_t)w * h * 3u);
+        if (!buf) {
+            CAP_UNLOCK_EX();
+            return;
+        }
+        s_cap_rgb = buf;
+        s_cap_w = w;
+        s_cap_h = h;
+    }
+    for (uint32_t y = 0; y < h; ++y) {
+        const uint8_t *row = mem + base_va + (size_t)(cy + y) * pitch;
+        uint8_t *dst = s_cap_rgb + (size_t)y * w * 3u;
+        if (bpp == 4) {
+            const uint32_t *src32 = (const uint32_t *)row + cx;
+            for (uint32_t x = 0; x < w; ++x) {
+                uint32_t v = src32[x];
+                dst[x * 3u + 0] = (uint8_t)(v >> 16);
+                dst[x * 3u + 1] = (uint8_t)(v >> 8);
+                dst[x * 3u + 2] = (uint8_t)(v);
+            }
+        } else {
+            const uint16_t *src16 = (const uint16_t *)row + cx;
+            for (uint32_t x = 0; x < w; ++x) {
+                uint16_t v = src16[x];
+                dst[x * 3u + 0] = (uint8_t)(((v >> 11) & 0x1Fu) * 255u / 31u);
+                dst[x * 3u + 1] = (uint8_t)(((v >>  5) & 0x3Fu) * 255u / 63u);
+                dst[x * 3u + 2] = (uint8_t)(( v        & 0x1Fu) * 255u / 31u);
+            }
+        }
+    }
+    s_cap_flips++;
+    CAP_UNLOCK_EX();
+}
+
+int nv2a_pb_save_last_frame_ppm(const char *path, uint32_t *out_w,
+                                uint32_t *out_h, uint32_t *out_flips)
+{
+    FILE *f;
+    int ok = 0;
+    CAP_LOCK_SH();
+    if (s_cap_rgb && s_cap_w && s_cap_h && path && *path) {
+        f = fopen(path, "wb");
+        if (f) {
+            fprintf(f, "P6\n%u %u\n255\n", s_cap_w, s_cap_h);
+            ok = fwrite(s_cap_rgb, 1, (size_t)s_cap_w * s_cap_h * 3u, f)
+                 == (size_t)s_cap_w * s_cap_h * 3u;
+            fclose(f);
+            if (out_w) *out_w = s_cap_w;
+            if (out_h) *out_h = s_cap_h;
+            if (out_flips) *out_flips = s_cap_flips;
+        }
+    }
+    CAP_UNLOCK_SH();
+    return ok;
+}
+
 static void dump_surface_bmp(void)
 {
     const char *prefix = getenv("RECOMP_FB_DUMP");
@@ -856,7 +962,7 @@ int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out)
     s_gpu.texs[0].color  = tex->color;
     s_gpu.texs[0].addr_u = 3;
     s_gpu.texs[0].addr_v = 3;
-    s_gpu.texs[0].palette = 0;          /* ponytail: no palettised formats */
+    s_gpu.texs[0].palette = saved.palette;
     s_gpu.texs[0].levels = 1;
     s_gpu.texs[0].filter = 0;
     s_gpu.texs[0].cube   = 0;
@@ -4854,6 +4960,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
         xbox_Nv2aFrameCounterFlip();
         if (s_backend_present_sync)
             s_backend_present_sync();
+        if (s_cap_enabled)
+            capture_surface_rgb();
         /* Hand the window a copy of the frame just finished.
          *
          * The buffer the title has finished is the one the last batch drew

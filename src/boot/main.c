@@ -14,8 +14,10 @@
 #include <string.h>
 
 #include <xbox/xboxrecomp.h>
+#include <nv2a_backend.h>
 #include <ohci.h>
 #include <usb_gamepad.h>
+#include "platform/vk_nv2a.h"
 #include "verify.h"
 
 #define RCT1_ENTRY_VA   0x001910C2u
@@ -96,6 +98,9 @@ int main(int argc, char **argv)
     bool dry_run = false;
     const char *scenario = NULL;
     bool probe = false;
+    const char *renderer = getenv("RCT1SW_RENDERER");
+    const char *dump_frames = NULL;
+    bool vk_validation = getenv("RCT1SW_VK_VALIDATION") != NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--dry-run") == 0) {
@@ -104,11 +109,19 @@ int main(int argc, char **argv)
             xbe_path = argv[++i];
         } else if (strcmp(argv[i], "--game-dir") == 0 && i + 1 < argc) {
             game_dir = argv[++i];
-        } else if (argc == 3 && (!strcmp(argv[i], "--verify") || !strcmp(argv[i], "--probe"))) {
+        } else if ((!strcmp(argv[i], "--verify") || !strcmp(argv[i], "--probe")) && i + 1 < argc) {
             probe = !strcmp(argv[i], "--probe");
             scenario = argv[++i];
+        } else if (strcmp(argv[i], "--renderer") == 0 && i + 1 < argc) {
+            renderer = argv[++i];
+        } else if (strcmp(argv[i], "--dump-frames") == 0 && i + 1 < argc) {
+            dump_frames = argv[++i];
+        } else if (strcmp(argv[i], "--vk-validation") == 0) {
+            vk_validation = true;
         } else {
-            fprintf(stderr, "Usage: rct1sw [--dry-run | --verify ID | --probe ID | --xbe FILE --game-dir DIR]\n");
+            fprintf(stderr, "Usage: rct1sw [--dry-run | --verify ID | --probe ID] "
+                    "[--renderer vulkan|cpu] [--dump-frames DIR] [--vk-validation] "
+                    "[--xbe FILE --game-dir DIR]\n");
             return 2;
         }
     }
@@ -136,10 +149,29 @@ int main(int argc, char **argv)
     if (!load_xbe(xbe_path, &xbe_data, &xbe_size))
         return 1;
 
-    if (scenario && !verify_init(scenario, probe, xbe_data, xbe_size, game_dir)) {
-        free(xbe_data);
-        return 2;
+    if (scenario) {
+        if (dump_frames)
+            verify_set_dump_frames_dir(dump_frames);
+        if (!verify_init(scenario, probe, xbe_data, xbe_size, game_dir)) {
+            free(xbe_data);
+            return 2;
+        }
     }
+    bool interactive = (scenario == NULL);
+    bool want_pb = interactive || (dump_frames != NULL) || (renderer != NULL);
+    bool want_vulkan = false;
+    if (renderer) {
+        if (strcmp(renderer, "vulkan") == 0) {
+            want_vulkan = true;
+        } else if (strcmp(renderer, "cpu") != 0) {
+            fprintf(stderr, "[BOOT] Unknown renderer '%s' (expected vulkan or cpu)\n", renderer);
+            free(xbe_data);
+            return 2;
+        }
+    } else if (interactive) {
+        want_vulkan = true;
+    }
+
     /* These toolkit options must be set before the memory and IRQ threads start. */
     _putenv_s("RECOMP_XBE_STACK", "1");
     _putenv_s("RECOMP_HEAP_RECLAIM", "1");
@@ -156,9 +188,22 @@ int main(int argc, char **argv)
         _putenv_s("RECOMP_CS_MODE", "guest");
     _putenv_s("RECOMP_DISPATCH_GATE", "1");
     _putenv_s("RECOMP_VBLANK", "paced");
-    if (scenario && (!probe || !strcmp(scenario, "forest_frontiers_idle"))) {
+    if (interactive) {
+        _putenv_s("RECOMP_PB_EXEC", "1");
+        if (!GetEnvironmentVariableA("RECOMP_FB_WINDOW", NULL, 0))
+            _putenv_s("RECOMP_FB_WINDOW", "1");
+        if (!GetEnvironmentVariableA("RECOMP_D3D_PRESENT", NULL, 0))
+            _putenv_s("RECOMP_D3D_PRESENT", "1");
         _putenv_s("RECOMP_USB", "1");
+        _putenv_s("RECOMP_KEYBOARD", "1");
         usb_gamepad_set_original_model(1);
+    } else {
+        if (want_pb)
+            _putenv_s("RECOMP_PB_EXEC", "1");
+        if (!probe || strcmp(scenario, "boot_to_title") != 0) {
+            _putenv_s("RECOMP_USB", "1");
+            usb_gamepad_set_original_model(1);
+        }
     }
     _putenv_s("RECOMP_AC97_READY", "1");
     _putenv_s("RECOMP_MUTE", "1");
@@ -170,6 +215,25 @@ int main(int argc, char **argv)
         return 1;
     }
     g_xbox_mem_offset = xbox_GetMemoryOffset();
+
+    if (dump_frames)
+        nv2a_pb_enable_frame_capture(1);
+    if (want_vulkan) {
+        _putenv_s("RECOMP_STRIP_ALT_WINDING", "1");
+        if (!vk_nv2a_init(vk_validation ? 1 : 0)) {
+            if (!interactive) {
+                fprintf(stderr, "[BOOT] Vulkan renderer requested but failed to initialize\n");
+                xbox_MemoryLayoutShutdown();
+                free(xbe_data);
+                return 1;
+            }
+            fprintf(stderr, "[BOOT] Vulkan unavailable; falling back to CPU presenter\n");
+        }
+    }
+    if (interactive) {
+        printf("[INPUT] OHCI USB pad active (Gamepad + Keyboard: Arrows=D-Pad, WASD=LStick, "
+               "Enter=START, Backspace=BACK, Z/X/C/V=A/B/X/Y, Q/E=White/Black, 1/2=LT/RT, F11=Fullscreen)\n");
+    }
 
     /* Headless GPU completion. XDK polls the fence through the device
      * pointer at 0x003AD501 and again in the loop at 0x003AD600. */
@@ -203,6 +267,8 @@ int main(int argc, char **argv)
     xbe_entry_point();
 
     xbox_kernel_shutdown();
+    if (vk_nv2a_active())
+        vk_nv2a_shutdown();
     if (g_apu_state)
         mcpx_apu_shutdown(g_apu_state);
     xbox_MemoryLayoutShutdown();
