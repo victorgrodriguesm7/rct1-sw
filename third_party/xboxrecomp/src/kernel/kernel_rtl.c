@@ -237,7 +237,30 @@ static int          g_cs_table_full;
  */
 static CRITICAL_SECTION g_cs_single;
 static INIT_ONCE g_cs_single_once = INIT_ONCE_STATIC_INIT;
-static int g_cs_single_mode = -1;   /* 0 shadow, 1 single, 2 guest-struct */
+static INIT_ONCE g_cs_mode_once = INIT_ONCE_STATIC_INIT;
+static int g_cs_single_mode;        /* 0 shadow, 1 single, 2 guest-struct */
+
+static BOOL CALLBACK xbox_cs_mode_init(PINIT_ONCE once, PVOID param, PVOID *context)
+{
+    const char *mode = getenv("RECOMP_CS_MODE");
+    (void)once;
+    (void)param;
+    (void)context;
+    if (mode && !strcmp(mode, "single")) {
+        g_cs_single_mode = 1;
+        fprintf(stderr, "  [CS] RECOMP_CS_MODE=single: every guest lock "
+                        "shares one recursive lock\n");
+    } else if (mode && !strcmp(mode, "guest")) {
+        g_cs_single_mode = 2;
+    }
+    return TRUE;
+}
+
+static int xbox_cs_mode(void)
+{
+    InitOnceExecuteOnce(&g_cs_mode_once, xbox_cs_mode_init, NULL, NULL);
+    return g_cs_single_mode;
+}
 
 /* ---- the guest-struct mode ---------------------------------------------
  *
@@ -349,16 +372,7 @@ static BOOL CALLBACK xbox_cs_single_init(PINIT_ONCE o, PVOID p, PVOID *c)
 
 static CRITICAL_SECTION* xbox_cs_shadow(PRTL_CRITICAL_SECTION guest)
 {
-    if (g_cs_single_mode < 0) {
-        const char* mode = getenv("RECOMP_CS_MODE");
-        g_cs_single_mode = !mode ? 0
-                       : !strcmp(mode, "single") ? 1
-                       : !strcmp(mode, "guest") ? 2 : 0;
-        if (g_cs_single_mode == 1)
-            fprintf(stderr, "  [CS] RECOMP_CS_MODE=single: every guest lock "
-                            "shares one recursive lock\n");
-    }
-    if (g_cs_single_mode == 1) {
+    if (xbox_cs_mode() == 1) {
         if (!guest)
             return NULL;
         InitOnceExecuteOnce(&g_cs_single_once, xbox_cs_single_init, NULL, NULL);
@@ -591,7 +605,7 @@ static void xbox_cs_clear_owner(CRITICAL_SECTION* cs)
 
 VOID __stdcall xbox_RtlEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
 {
-    if (g_cs_single_mode == 2) {           /* guest-struct mode */
+    if (xbox_cs_mode() == 2) {           /* guest-struct mode */
         uint8_t* g = (uint8_t*)CriticalSection;
         uint32_t gva = (uint32_t)((uintptr_t)g - (uintptr_t)g_xbox_mem_offset);
         volatile LONG* lock = (volatile LONG*)(g + 0x10);
@@ -721,9 +735,7 @@ BOOLEAN __stdcall xbox_RtlTryEnterCriticalSection(PRTL_CRITICAL_SECTION Critical
     CRITICAL_SECTION* cs;
 
     cs_watch("try", CriticalSection);
-    if (g_cs_single_mode < 0)
-        (void)xbox_cs_shadow(CriticalSection);      /* reads the mode */
-    if (g_cs_single_mode == 2) {
+    if (xbox_cs_mode() == 2) {
         uint8_t* g = (uint8_t*)CriticalSection;
         volatile LONG* lock = (volatile LONG*)(g + 0x10);
         uint32_t* rec  = (uint32_t*)(g + 0x14);
@@ -763,7 +775,7 @@ BOOLEAN __stdcall xbox_RtlTryEnterCriticalSection(PRTL_CRITICAL_SECTION Critical
 
 VOID __stdcall xbox_RtlLeaveCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
 {
-    if (g_cs_single_mode == 2 && cs_guest_is_cs((const uint8_t*)CriticalSection)) {
+    if (xbox_cs_mode() == 2 && cs_guest_is_cs((const uint8_t*)CriticalSection)) {
         uint8_t* g = (uint8_t*)CriticalSection;
         uint32_t gva = (uint32_t)((uintptr_t)g - (uintptr_t)g_xbox_mem_offset);
         volatile LONG* lock = (volatile LONG*)(g + 0x10);
@@ -801,7 +813,7 @@ VOID __stdcall xbox_RtlLeaveCriticalSection(PRTL_CRITICAL_SECTION CriticalSectio
 VOID __stdcall xbox_RtlInitializeCriticalSection(PRTL_CRITICAL_SECTION CriticalSection)
 {
     cs_watch("init", CriticalSection);
-    if (g_cs_single_mode == 2) {
+    if (xbox_cs_mode() == 2) {
         uint8_t* g = (uint8_t*)CriticalSection;
         *(uint32_t*)(g + 0x00) = 0x00040001u;   /* Type 1, Size 4 (as measured) */
         *(uint32_t*)(g + 0x04) = 0;

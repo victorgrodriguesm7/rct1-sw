@@ -51,7 +51,7 @@
  * here binds to the TLS template rather than the calling thread's copy, which
  * reads as every register being zero. */
 extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
-extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi, g_ebp;
 extern uint32_t g_xbox_code_lo, g_xbox_code_hi;
 extern RECOMP_TLS uint32_t g_seh_ebp;
 extern ptrdiff_t g_xbox_mem_offset;
@@ -94,8 +94,8 @@ static int bridge_va_mapped(uint32_t va, uint32_t bytes)
         return 0;
     if (end <= mapped)
         return 1;
-    return va >= XBOX_CONTIG_BASE
-        && end <= (uint64_t)XBOX_CONTIG_BASE + XBOX_CONTIG_SIZE;
+    return (va >= XBOX_CONTIG_BASE && end <= (uint64_t)XBOX_CONTIG_BASE + XBOX_CONTIG_SIZE) ||
+           xbox_RetailLaunchStackContains(va, bytes);
 }
 
 /* STATUS_ACCESS_VIOLATION is what NT answers for a user buffer it cannot
@@ -221,9 +221,13 @@ static void kernel_data_init(void)
     BRIDGE_MEM16(XBOX_KERNEL_DATA_BASE + KDATA_KRNL_VERSION + 4) = 5849;
     BRIDGE_MEM16(XBOX_KERNEL_DATA_BASE + KDATA_KRNL_VERSION + 6) = 0;
 
-    /* KeTickCount (ordinal 156) - initialized to current tick count.
-     * A background thread in main.c updates this every ~1ms. */
-    BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT) = GetTickCount();
+    /* KeTickCount (ordinal 156) - initialized to current tick count,
+     * or the deterministic virtual tick count in --verify mode. */
+    {
+        uint32_t vtick = 0;
+        BRIDGE_MEM32(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT) =
+            xbox_GetVirtualTickInit(&vtick) ? vtick : GetTickCount();
+    }
 
     /* LaunchDataPage (ordinal 164).
      *
@@ -473,7 +477,7 @@ static int bridge_run_io_apcs(uint32_t alertable, uint32_t wait_mode);
 
 struct bridge_thread_start {
     recomp_func_t fn;
-    uint32_t ctx1, ctx2, stack_top, obj_va, tls_size;
+    uint32_t ctx1, ctx2, stack_top, obj_va, tls_size, thread_id;
 };
 
 /* Lay out a thread's TLS the way the Xbox kernel does.
@@ -510,6 +514,57 @@ static uint32_t bridge_layout_tls(uint32_t kthread, uint32_t top,
 }
 
 static void bridge_write_handle(uint32_t handle_va, HANDLE h);
+static uint32_t bridge_handle_token_ex(HANDLE h, int fresh);
+static HANDLE bridge_take_handle(uint32_t token);
+
+#define BRIDGE_HANDLE_TAG 0x48000000u
+#define BRIDGE_HANDLE_MAX 16384u
+#define BRIDGE_CDROM_HANDLE 0xDECD0001u
+#define BRIDGE_SYMBOLIC_LINK_HANDLE 0xDEAD0001u
+static int s_retail_handles;
+static RECOMP_TLS uint32_t g_thread_cid;
+
+static uint32_t bridge_token_slot(uint32_t token)
+{
+    if (s_retail_handles)
+        return (token % 4 == 0 && token < BRIDGE_HANDLE_MAX * 4) ? token / 4 : 0;
+    if ((token & 0xFF000000u) == BRIDGE_HANDLE_TAG &&
+        (token & 0x00FFFFFFu) < BRIDGE_HANDLE_MAX)
+        return token & 0x00FFFFFFu;
+    return 0;
+}
+
+/* The kernel keeps thread IDs in the same table as open handles. Reserve
+ * their slots for the thread lifetime, independently of its public handle. */
+static uint32_t bridge_thread_id(void)
+{
+    return s_retail_handles
+        ? bridge_handle_token_ex((HANDLE)(uintptr_t)0xBEEF0010u, 1) : 0;
+}
+
+static void bridge_release_thread_id(void)
+{
+    if (g_thread_cid)
+        bridge_take_handle(g_thread_cid);
+    g_thread_cid = 0;
+}
+
+static void bridge_enter_inline_title(uint32_t handle_va, uint32_t id_va)
+{
+    if (s_retail_handles) {
+        uint32_t child = bridge_thread_id();
+        uint32_t visible_handle = handle_va ? bridge_thread_id() : 0;
+        /* The bootstrap normally closes the returned handle and exits.
+         * Inline mode enters the title in its place, so those two slots
+         * must already have been reclaimed when the first title opens run. */
+        if (visible_handle)
+            bridge_take_handle(visible_handle);
+        bridge_release_thread_id();
+        g_thread_cid = child;
+        if (id_va)
+            BRIDGE_MEM32(id_va) = child;
+    }
+}
 
 /* ── Guest thread objects ─────────────────────────────────
  *
@@ -544,7 +599,7 @@ static void bridge_write_handle(uint32_t handle_va, HANDLE h);
 static uint32_t s_thobj_va[THOBJ_MAX];     /* 0 = slot never carved */
 static LONG     s_thobj_refs[THOBJ_MAX];   /* 0 = free */
 static uint32_t s_thobj_count;             /* slots carved so far */
-static uint32_t s_token_thobj[16384];      /* token index -> object VA */
+static uint32_t s_token_thobj[BRIDGE_HANDLE_MAX]; /* token index -> object VA */
 static volatile LONG s_thobj_lock;
 static RECOMP_TLS uint32_t g_thread_obj_va;
 
@@ -649,9 +704,9 @@ static void thobj_exit(uint32_t va, uint32_t status)
 /* Handle tokens that lead to a thread object. */
 static void thobj_attach_token(uint32_t token, uint32_t va)
 {
-    uint32_t i = token & 0x00FFFFFFu;
+    uint32_t i = bridge_token_slot(token);
 
-    if ((token & 0xFF000000u) != 0x48000000u || !i || i >= 16384 || !va)
+    if (!i || !va)
         return;
     thobj_ref(va);
     thobj_lock();
@@ -663,18 +718,18 @@ static void thobj_attach_token(uint32_t token, uint32_t va)
 
 static uint32_t thobj_from_token(uint32_t token)
 {
-    uint32_t i = token & 0x00FFFFFFu;
+    uint32_t i = bridge_token_slot(token);
 
-    if ((token & 0xFF000000u) != 0x48000000u || !i || i >= 16384)
+    if (!i)
         return 0;
     return s_token_thobj[i];
 }
 
 static void thobj_detach_token(uint32_t token)
 {
-    uint32_t i = token & 0x00FFFFFFu, va;
+    uint32_t i = bridge_token_slot(token), va;
 
-    if ((token & 0xFF000000u) != 0x48000000u || !i || i >= 16384)
+    if (!i)
         return;
     va = (uint32_t)InterlockedExchange((volatile LONG *)&s_token_thobj[i], 0);
     if (va)
@@ -741,6 +796,7 @@ static DWORD WINAPI bridge_thread_main(LPVOID param)
     g_esp = s->stack_top;
     g_thread_stack_top = s->stack_top;
     g_thread_obj_va = s->obj_va;
+    g_thread_cid = s->thread_id;
     {
         uint32_t tib = xbox_AllocThreadTib();
         if (tib)
@@ -779,12 +835,14 @@ static DWORD WINAPI bridge_thread_main(LPVOID param)
      * PsTerminateSystemThread(STATUS_SUCCESS). */
     thobj_exit(g_thread_obj_va, 0);
     g_thread_obj_va = 0;
+    bridge_release_thread_id();
     return 0;
 }
 
 static HANDLE bridge_spawn_thread(recomp_func_t fn, uint32_t ctx1,
                                   uint32_t ctx2, uint32_t stack_top,
-                                  uint32_t obj_va, uint32_t tls_size)
+                                  uint32_t obj_va, uint32_t tls_size,
+                                  uint32_t thread_id)
 {
     struct bridge_thread_start *s = malloc(sizeof(*s));
     HANDLE th;
@@ -793,8 +851,10 @@ static HANDLE bridge_spawn_thread(recomp_func_t fn, uint32_t ctx1,
     s->fn = fn; s->ctx1 = ctx1; s->ctx2 = ctx2; s->stack_top = stack_top;
     s->obj_va = obj_va;
     s->tls_size = tls_size;
+    s->thread_id = thread_id;
 
-    th = CreateThread(NULL, 0, bridge_thread_main, s, 0, NULL);
+    th = CreateThread(NULL, 0, bridge_thread_main, s,
+                      s_retail_handles ? CREATE_SUSPENDED : 0, NULL);
     if (!th) free(s);
     /* Record the game thread so a host-tick-driven title's watchdog can sample
      * it via xbox_thread_debug_handle. Harmless for default-model titles: they
@@ -809,14 +869,19 @@ static HANDLE bridge_spawn_thread(recomp_func_t fn, uint32_t ctx1,
  * of the host thread handle, which is what KeWaitForSingleObject waits on. */
 static HANDLE bridge_spawn_guest_thread(recomp_func_t fn, uint32_t ctx1,
                                         uint32_t ctx2, uint32_t stack_top,
-                                        uint32_t handle_va, uint32_t tls_size)
+                                        uint32_t handle_va, uint32_t tls_size,
+                                        uint32_t id_va)
 {
     uint32_t obj = thobj_alloc();
+    uint32_t thread_id = bridge_thread_id();
     HANDLE th, shadow = NULL;
 
     thobj_ref(obj);
-    th = bridge_spawn_thread(fn, ctx1, ctx2, stack_top, obj, tls_size);
+    th = bridge_spawn_thread(fn, ctx1, ctx2, stack_top, obj, tls_size, thread_id);
     if (!th) {
+        if (thread_id)
+            bridge_take_handle(thread_id);
+        xbox_FreeThreadStack(stack_top);
         thobj_unref(obj);   /* the thread's own: it never ran */
     } else {
         if (obj && DuplicateHandle(GetCurrentProcess(), th, GetCurrentProcess(),
@@ -825,6 +890,11 @@ static HANDLE bridge_spawn_guest_thread(recomp_func_t fn, uint32_t ctx1,
         if (handle_va) {
             bridge_write_handle(handle_va, th);
             thobj_attach_token(BRIDGE_MEM32(handle_va), obj);
+        }
+        if (s_retail_handles) {
+            if (id_va)
+                BRIDGE_MEM32(id_va) = thread_id;
+            ResumeThread(th);
         }
     }
     thobj_unref(obj);
@@ -845,6 +915,27 @@ static HANDLE bridge_spawn_guest_thread(recomp_func_t fn, uint32_t ctx1,
 /* XBOX_THREAD_MODE_* and xbox_SetThreadMode are declared in xbox_memory_layout.h. */
 static int g_thread_mode = XBOX_THREAD_MODE_INLINE;
 void xbox_SetThreadMode(int mode) { g_thread_mode = mode; }
+
+static uint32_t bridge_retail_launch_frame(uint32_t thread, uint32_t stack_size, uint32_t tls_size)
+{
+    const uint32_t fp_context_size = 0x210;
+    uint32_t top, limit, tls_end, tls;
+
+    if (!thread || tls_size > 0x10000 || stack_size < fp_context_size + tls_size + 24)
+        return 0;
+    top = xbox_AllocRetailLaunchStack(stack_size);
+    if (!top)
+        return 0;
+    limit = top - ((stack_size + 4095u) & ~4095u);
+    tls_end = top - fp_context_size;
+    tls = tls_end - ((tls_size + 3u) & ~3u);
+    BRIDGE_MEM16(tls_end) = 0x027Fu;
+    BRIDGE_MEM32(tls_end + 0x18) = 0x1F80u;
+    BRIDGE_MEM32(thread + 0x28) = tls_size ? tls : 0;
+    BRIDGE_MEM32(g_fs_base + 0x04) = tls_end;
+    BRIDGE_MEM32(g_fs_base + 0x08) = limit;
+    return tls;
+}
 
 static void bridge_PsCreateSystemThreadEx(void)
 {
@@ -884,11 +975,26 @@ static void bridge_PsCreateSystemThreadEx(void)
         if (!fn) fn = recomp_lookup_manual(start_routine);
         if (fn) {
             if (is_first_call) {
+                uint32_t launcher_esp = g_esp;
+                uint32_t launcher_ebp = g_ebp;
+                uint32_t launcher_seh_ebp = g_seh_ebp;
+                uint32_t launcher_stack_base = BRIDGE_MEM32(g_fs_base + 4);
+                uint32_t launcher_stack_limit = BRIDGE_MEM32(g_fs_base + 8);
+                uint32_t thread, launcher_tls;
+                uint32_t retail_frame;
                 /* Main game thread: run directly, inheriting register state */
+                bridge_enter_inline_title(xbox_handle_ptr, STACK_ARG(4));
+                thread = BRIDGE_MEM32(g_fs_base + 0x28);
+                launcher_tls = thread ? BRIDGE_MEM32(thread + 0x28) : 0;
+                retail_frame = bridge_retail_launch_frame(thread, STACK_ARG(2), tls_size);
                 /* Its TLS too: the stack is already in use, so the block
                  * comes from the heap, and the main TIB's fs:[0x28] object
                  * gets the TlsData pointer (see bridge_layout_tls). */
-                if (tls_size) {
+                if (retail_frame) {
+                    g_esp = retail_frame;
+                    g_ebp = g_seh_ebp = 0;
+                    fprintf(stderr, "  [KERNEL] retail launch frame at 0x%08X\n", g_esp - 12);
+                } else if (tls_size) {
                     uint32_t blk = xbox_HeapAlloc((tls_size + 0xFu) & ~0xFu, 16);
                     uint32_t fs4 = blk ? bridge_layout_tls(
                         BRIDGE_MEM32(g_fs_base + 0x28),
@@ -913,7 +1019,16 @@ static void bridge_PsCreateSystemThreadEx(void)
                     fn();
                     xbox_GuestCpuLeaveCallback(took);
                 }
-                g_esp += 12;
+                if (retail_frame) {
+                    BRIDGE_MEM32(thread + 0x28) = launcher_tls;
+                    BRIDGE_MEM32(g_fs_base + 4) = launcher_stack_base;
+                    BRIDGE_MEM32(g_fs_base + 8) = launcher_stack_limit;
+                    g_esp = launcher_esp;
+                    g_ebp = launcher_ebp;
+                    g_seh_ebp = launcher_seh_ebp;
+                } else {
+                    g_esp += 12;
+                }
                 fprintf(stderr, "  [KERNEL] PsCreateSystemThreadEx: main thread returned (g_eax=0x%08X)\n", g_eax);
                 fflush(stderr);
             } else {
@@ -955,7 +1070,7 @@ static void bridge_PsCreateSystemThreadEx(void)
                 } else {
                     bridge_spawn_guest_thread(fn, start_context1, start_context2,
                                               stack_top, xbox_handle_ptr,
-                                              tls_size);
+                                              tls_size, STACK_ARG(4));
                     fprintf(stderr, "  [KERNEL] PsCreateSystemThreadEx: spawned "
                             "worker 0x%08X (ctx=0x%08X, stack top 0x%08X)\n",
                             start_routine, start_context1, stack_top);
@@ -999,12 +1114,12 @@ static void bridge_NtClose(void)
     bridge_forget_async_handle(raw_handle);
     thobj_detach_token(raw_handle);
 
-    /* Close real handles but skip fake/synthetic ones */
-    if (raw_handle && raw_handle != 0xDEAD0001u && raw_handle != 0xBEEF0010u) {
-        HANDLE h = bridge_take_handle(raw_handle);
-        if (h && h != INVALID_HANDLE_VALUE)
-            xbox_NtClose(h);   /* settles a pending overwrite; drops a dir context */
-    }
+    HANDLE h = bridge_take_handle(raw_handle);
+    if (h && h != INVALID_HANDLE_VALUE &&
+        h != (HANDLE)(uintptr_t)BRIDGE_CDROM_HANDLE &&
+        h != (HANDLE)(uintptr_t)BRIDGE_SYMBOLIC_LINK_HANDLE &&
+        h != (HANDLE)(uintptr_t)0xBEEF0010u)
+        xbox_NtClose(h);   /* settles a pending overwrite; drops a dir context */
     g_eax = 0; /* STATUS_SUCCESS */
 }
 
@@ -2509,6 +2624,7 @@ static void bridge_PsTerminateSystemThread(void)
         g_thread_stack_top = 0;
         thobj_exit(g_thread_obj_va, exit_status);
         g_thread_obj_va = 0;
+        bridge_release_thread_id();
         ExitThread(exit_status);
     }
 }
@@ -4078,16 +4194,19 @@ static void bridge_write_iostatus(uint32_t ios_va, NTSTATUS status, uint32_t inf
  * Xbox memory only has 32-bit handle slots, but native HANDLEs are 64-bit
  * pointers (win32_compat objects, or real Win32 handles on Windows). Map
  * 32-bit tokens <-> native HANDLEs so a handle survives a round-trip through
- * Xbox memory. Tokens carry a tag in the high byte so they never collide
- * with the synthetic handles (0xDEAD0001 / 0xBEEF0010) used elsewhere.
+ * Xbox memory. The default encoding tags the high byte. Retail mode uses
+ * the kernel's four-byte slot spacing and puts observable synthetic objects
+ * into the same table as native objects.
  */
-#define BRIDGE_HANDLE_TAG  0x48000000u
-#define BRIDGE_HANDLE_MASK 0x00FFFFFFu
-#define BRIDGE_HANDLE_MAX  16384
-/* thobj_* above spell these out because it comes first. */
-typedef char thobj_tag_matches[(BRIDGE_HANDLE_TAG == 0x48000000u &&
-                                BRIDGE_HANDLE_MAX == 16384) ? 1 : -1];
 static HANDLE s_handle_table[BRIDGE_HANDLE_MAX];
+static uint16_t s_handle_next_free[BRIDGE_HANDLE_MAX];
+static uint32_t s_handle_free_head;
+static uint32_t s_handle_next_unused = 1;
+
+static uint32_t bridge_encode_slot(uint32_t slot)
+{
+    return s_retail_handles ? slot * 4 : BRIDGE_HANDLE_TAG | slot;
+}
 
 /* Every guest thread allocates and frees tokens. Without a lock, two threads
  * that ask at the same moment can both take the same free slot and get the
@@ -4111,20 +4230,33 @@ static void handle_unlock(void) { InterlockedExchange(&s_handle_lock, 0); }
  * either one would clear the slot that both of them use. */
 static uint32_t bridge_handle_token_ex(HANDLE h, int fresh)
 {
-    int i;
+    uint32_t i;
     if (!h || h == INVALID_HANDLE_VALUE) return 0;
     handle_lock();
     for (i = 1; !fresh && i < BRIDGE_HANDLE_MAX; i++)
         if (s_handle_table[i] == h) {
             handle_unlock();
-            return BRIDGE_HANDLE_TAG | (uint32_t)i;
+            return bridge_encode_slot(i);
         }
-    for (i = 1; i < BRIDGE_HANDLE_MAX; i++)
-        if (s_handle_table[i] == NULL) {
-            s_handle_table[i] = h;
-            handle_unlock();
-            return BRIDGE_HANDLE_TAG | (uint32_t)i;
-        }
+    if (s_retail_handles) {
+        /* The retail table puts each reclaimed handle at its free-list
+         * head. Allocate from that head before extending the table. */
+        i = s_handle_free_head;
+        if (i)
+            s_handle_free_head = s_handle_next_free[i];
+        else if (s_handle_next_unused < BRIDGE_HANDLE_MAX)
+            i = s_handle_next_unused++;
+        else
+            i = BRIDGE_HANDLE_MAX;
+    } else {
+        for (i = 1; i < BRIDGE_HANDLE_MAX && s_handle_table[i]; i++)
+            ;
+    }
+    if (i < BRIDGE_HANDLE_MAX) {
+        s_handle_table[i] = h;
+        handle_unlock();
+        return bridge_encode_slot(i);
+    }
     handle_unlock();
     fprintf(stderr, "  [BRIDGE] handle table full\n");
     return 0;
@@ -4146,10 +4278,9 @@ static void bridge_write_handle(uint32_t handle_va, HANDLE h)
 static HANDLE bridge_read_handle(uint32_t va)
 {
     uint32_t token = BRIDGE_MEM32(va);
-    if ((token & 0xFF000000u) == BRIDGE_HANDLE_TAG) {
-        uint32_t i = token & BRIDGE_HANDLE_MASK;
-        return (i > 0 && i < BRIDGE_HANDLE_MAX) ? s_handle_table[i] : NULL;
-    }
+    uint32_t i = bridge_token_slot(token);
+    if (i)
+        return s_handle_table[i];
     /* Untagged value: synthetic/dummy handle -- pass through unchanged. */
     return (HANDLE)(uintptr_t)token;
 }
@@ -4169,10 +4300,9 @@ static HANDLE bridge_read_handle(uint32_t va)
  * which surfaced as "couldn't open or create saved game file". */
 static HANDLE bridge_resolve_handle(uint32_t token)
 {
-    if ((token & 0xFF000000u) == BRIDGE_HANDLE_TAG) {
-        uint32_t i = token & BRIDGE_HANDLE_MASK;
-        return (i > 0 && i < BRIDGE_HANDLE_MAX) ? s_handle_table[i] : NULL;
-    }
+    uint32_t i = bridge_token_slot(token);
+    if (i)
+        return s_handle_table[i];
     /* Pseudo-handles (NtCurrentProcess() = -1, NtCurrentThread() = -2) are
      * negative. Zero-extending them on a 64-bit host yields 0x00000000FFFFFFFE,
      * which Win32 rejects: X-Men Legends' CRT duplicates NtCurrentThread()
@@ -4185,16 +4315,18 @@ static HANDLE bridge_resolve_handle(uint32_t token)
 
 static HANDLE bridge_take_handle(uint32_t token)
 {
-    if ((token & 0xFF000000u) == BRIDGE_HANDLE_TAG) {
-        uint32_t i = token & BRIDGE_HANDLE_MASK;
-        if (i > 0 && i < BRIDGE_HANDLE_MAX) {
-            HANDLE h;
-            handle_lock();
-            h = s_handle_table[i];
-            s_handle_table[i] = NULL;
-            handle_unlock();
-            return h;
+    uint32_t i = bridge_token_slot(token);
+    if (i) {
+        HANDLE h;
+        handle_lock();
+        h = s_handle_table[i];
+        if (h && s_retail_handles) {
+            s_handle_next_free[i] = (uint16_t)s_handle_free_head;
+            s_handle_free_head = i;
         }
+        s_handle_table[i] = NULL;
+        handle_unlock();
+        return h;
     }
     return NULL;   /* untagged -> not a table handle, do not close */
 }
@@ -4227,14 +4359,15 @@ static void bridge_build_oa(uint32_t obj_attrs_va,
  *
  * There is nothing on the host to open here: the game directory is a
  * directory, and a directory handle would not answer the IOCTLs that follow.
- * So the open returns a synthetic handle, in the same style as the ones
- * NtCreateDirectoryObject and the partition devices already hand out. It is
- * deliberately untagged, which bridge_resolve_handle passes through unchanged,
- * and distinct so bridge_NtDeviceIoControlFile can recognise it by value.
+ * The synthetic object has a distinct value so bridge_NtDeviceIoControlFile
+ * can recognize it after resolving a retail token.
  *
  * Accepts the "\??\" prefix, since titles reach the device both ways.
  */
-#define BRIDGE_CDROM_HANDLE 0xDECD0001u
+static uint32_t bridge_device_handle(uint32_t id)
+{
+    return s_retail_handles ? bridge_handle_token_ex((HANDLE)(uintptr_t)id, 1) : id;
+}
 
 static int bridge_is_cdrom_device(const char *path)
 {
@@ -4267,7 +4400,7 @@ static NTSTATUS bridge_create_file_open(
         fprintf(stderr, "  [FILE] %s -> synthetic DVD device handle\n",
                 name.Buffer);
         if (handle_va)
-            BRIDGE_MEM32(handle_va) = BRIDGE_CDROM_HANDLE;
+            BRIDGE_MEM32(handle_va) = bridge_device_handle(BRIDGE_CDROM_HANDLE);
         bridge_write_iostatus(iostatus_va, 0, 1 /* FILE_OPENED */);
         return 0;
     }
@@ -5116,7 +5249,7 @@ static void bridge_NtOpenSymbolicLinkObject(void)
     uint32_t handle_va = STACK_ARG(0);
     /* arg1: POBJECT_ATTRIBUTES - ignored, we return a synthetic handle.
      * Written raw (untagged) so NtClose recognises it and skips it. */
-    if (handle_va) BRIDGE_MEM32(handle_va) = 0xDEAD0001u;
+    if (handle_va) BRIDGE_MEM32(handle_va) = bridge_device_handle(BRIDGE_SYMBOLIC_LINK_HANDLE);
     g_eax = STATUS_SUCCESS;
 }
 
@@ -5228,7 +5361,7 @@ static void bridge_NtDeviceIoControlFile(void)
      * is how this layer accumulates handlers for IOCTLs nothing ever sends. The
      * output buffer is zeroed, so a title that reads a result field back sees a
      * defined value instead of whatever was on its heap. */
-    if (handle == BRIDGE_CDROM_HANDLE) {
+    if (bridge_resolve_handle(handle) == (HANDLE)(uintptr_t)BRIDGE_CDROM_HANDLE) {
         uint32_t in_va  = STACK_ARG(6);
         uint32_t in_len = STACK_ARG(7);
 
@@ -5595,40 +5728,65 @@ static void bridge_ExFreePool(void)
  * DeviceExtensionSize bytes through the NULL, erasing the fake TIB at guest
  * VA 0. The crash surfaced in SetLastError, thousands of calls later.
  *
- * Layout is the Xbox DEVICE_OBJECT: Flags at 0x14, DeviceExtension at 0x18,
- * DeviceType at 0x1C, StackSize at 0x1D, header 0x38 bytes. Only the fields a
- * title actually reads are filled; the rest is zero, which is what a freshly
- * created device object holds anyway.
+ * The 32-bit DEVICE_OBJECT body includes the device queue and optional mount
+ * event. The driver extension follows the 0x48-byte body.
  */
-#define XBOX_DEVICE_OBJECT_SIZE 0x38u
+#define XBOX_DEVICE_OBJECT_SIZE 0x48u
+
+static void bridge_initialize_device_queue(uint32_t queue_va)
+{
+    BRIDGE_MEM32(queue_va) = 0x000C0014u; /* Type 0x14, Size 0x0C */
+    BRIDGE_MEM32(queue_va + 4) = queue_va + 4;
+    BRIDGE_MEM32(queue_va + 8) = queue_va + 4;
+}
 
 static void bridge_IoCreateDevice(void)
 {
+    uint32_t driver_va      = STACK_ARG(0);
     uint32_t extension_size = STACK_ARG(1);
+    uint32_t name_va        = STACK_ARG(2);
     uint32_t device_type    = STACK_ARG(3);
+    uint8_t exclusive       = (uint8_t)STACK_ARG(4);
     uint32_t out_va         = STACK_ARG(5);
-    uint32_t object_va;
+    uint32_t size, object_va;
 
     if (!out_va) {
         g_eax = 0xC000000Du;   /* STATUS_INVALID_PARAMETER */
         return;
     }
 
-    object_va = xbox_HeapAlloc(XBOX_DEVICE_OBJECT_SIZE + extension_size, 16);
+    if (extension_size > UINT32_MAX - XBOX_DEVICE_OBJECT_SIZE - 7u) {
+        BRIDGE_MEM32(out_va) = 0;
+        g_eax = 0xC000009Au;   /* STATUS_INSUFFICIENT_RESOURCES */
+        return;
+    }
+    size = XBOX_DEVICE_OBJECT_SIZE + ((extension_size + 7u) & ~7u);
+    object_va = xbox_HeapAlloc(size, 16);
     if (!object_va) {
+        BRIDGE_MEM32(out_va) = 0;
         g_eax = 0xC000009Au;   /* STATUS_INSUFFICIENT_RESOURCES */
         return;
     }
 
-    memset(XBOX_TO_NATIVE(object_va), 0,
-           XBOX_DEVICE_OBJECT_SIZE + extension_size);
-    BRIDGE_MEM16(object_va + 0x02) = (uint16_t)XBOX_DEVICE_OBJECT_SIZE;
-    BRIDGE_MEM32(object_va + 0x04) = 1;                 /* ReferenceCount   */
-    BRIDGE_MEM32(object_va + 0x08) = STACK_ARG(0);      /* DriverObject     */
-    BRIDGE_MEM32(object_va + 0x18) =                    /* DeviceExtension  */
+    memset(XBOX_TO_NATIVE(object_va), 0, size);
+    BRIDGE_MEM16(object_va + 0x00) = 3;
+    BRIDGE_MEM16(object_va + 0x02) = (uint16_t)(XBOX_DEVICE_OBJECT_SIZE + extension_size);
+    BRIDGE_MEM32(object_va + 0x08) = driver_va;         /* DriverObject */
+    BRIDGE_MEM32(object_va + 0x14) = 0x10u | (name_va ? 8u : 0u) | (exclusive ? 2u : 0u);
+    BRIDGE_MEM32(object_va + 0x18) =                    /* DeviceExtension */
         extension_size ? object_va + XBOX_DEVICE_OBJECT_SIZE : 0;
     BRIDGE_MEM8(object_va + 0x1C)  = (uint8_t)device_type;
-    BRIDGE_MEM8(object_va + 0x1D)  = 1;                 /* StackSize        */
+    BRIDGE_MEM8(object_va + 0x1E)  = 1;                 /* StackSize */
+    bridge_initialize_device_queue(object_va + 0x28);
+    if (device_type == 2 || device_type == 7 || device_type == 0x3A || device_type == 0x3B) {
+        uint32_t wait_list = object_va + 0x3C;
+        BRIDGE_MEM32(object_va + 0x34) = 0x00040001u;  /* SynchronizationEvent */
+        BRIDGE_MEM32(object_va + 0x38) = 1;             /* SignalState */
+        BRIDGE_MEM32(wait_list) = wait_list;
+        BRIDGE_MEM32(wait_list + 4) = wait_list;
+    } else {
+        BRIDGE_MEM32(object_va + 0x0C) = object_va;    /* MountedDevice */
+    }
 
     BRIDGE_MEM32(out_va) = object_va;
     g_eax = 0;                                          /* STATUS_SUCCESS   */
@@ -5900,7 +6058,10 @@ static void bridge_MmUnmapIoSpace(void)
  * never saw. */
 static void bridge_IoDeleteDevice(void)
 {
-    xbox_HeapFree(STACK_ARG(0));
+    uint32_t object_va = STACK_ARG(0);
+    if (object_va)
+        ke_shadow_remove(object_va + 0x34);  /* Embedded mount event */
+    xbox_HeapFree(object_va);
     g_eax = 0;
 }
 
@@ -7731,8 +7892,9 @@ static HANDLE ke_guest_event(uint32_t guest_va, int *type)
         return NULL;
     if (guest_va < 0x10000u || (guest_va & 3u))
         return NULL;
-    if (guest_va >= 0x04000000u && (guest_va < 0x80000000u || guest_va >= 0x84000000u))
-        return NULL;                               /* RAM or the contiguous window */
+    if (guest_va >= 0x04000000u && (guest_va < 0x80000000u || guest_va >= 0x84000000u) &&
+        !xbox_RetailLaunchStackContains(guest_va, 16))
+        return NULL;
     hdr = BRIDGE_MEM32(guest_va);
     if (((hdr & 0xFFu) != 0 && (hdr & 0xFFu) != 1) || ((hdr >> 16) & 0xFFu) != 4)
         return NULL;
@@ -8686,15 +8848,8 @@ static void bridge_KeInitializeDeviceQueue(void)
 {
     uint32_t queue_va = STACK_ARG(0);
 
-    if (queue_va) {
-        BRIDGE_MEM8(queue_va + 0)  = 0;
-        BRIDGE_MEM8(queue_va + 1)  = 0;
-        BRIDGE_MEM8(queue_va + 2)  = 0;
-        BRIDGE_MEM8(queue_va + 3)  = 0;
-        BRIDGE_MEM32(queue_va + 4) = 0;  /* DeviceLock */
-        BRIDGE_MEM32(queue_va + 8) = 0;  /* DeviceListHead.Flink */
-        BRIDGE_MEM32(queue_va + 12) = 0; /* DeviceListHead.Blink */
-    }
+    if (queue_va)
+        bridge_initialize_device_queue(queue_va);
     g_eax = 0;
 }
 
@@ -9341,6 +9496,7 @@ static void bridge_PsCreateSystemThread(void)
             fn = recomp_lookup_manual(start_routine);
         if (fn) {
             if (is_first_call) {
+                bridge_enter_inline_title(xbox_handle_ptr, STACK_ARG(3));
                 xbox_DpcMarkGuestThread();
                 xbox_GuestThreadPin("guest-main");
                 g_esp -= 4; BRIDGE_MEM32(g_esp) = start_context2;
@@ -9366,7 +9522,7 @@ static void bridge_PsCreateSystemThread(void)
                     bridge_no_thread_stack("PsCreateSystemThread", start_routine);
                 } else {
                     bridge_spawn_guest_thread(fn, start_context1, start_context2,
-                                              stack_top, xbox_handle_ptr, 0);
+                                              stack_top, xbox_handle_ptr, 0, STACK_ARG(3));
                 }
             }
         } else {
@@ -11182,7 +11338,11 @@ void xbox_kernel_bridge_init(void)
     int bridged = 0;
     int unbridged = 0;
     DWORD old_protect;
+    const char *retail_handles = getenv("RECOMP_RETAIL_HANDLES");
 
+    s_retail_handles = retail_handles && atoi(retail_handles) != 0;
+    if (s_retail_handles && !g_thread_cid)
+        g_thread_cid = bridge_thread_id();
     /* The caller goes on to run the title's entry point: a guest thread
      * from here, so its raises drain queued DPCs before it creates any
      * other thread. */

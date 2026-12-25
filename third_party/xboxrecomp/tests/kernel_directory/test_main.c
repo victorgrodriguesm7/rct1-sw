@@ -80,7 +80,36 @@ static int invoke(HANDLE h, const char *pattern, unsigned restart, unsigned klas
     if(*(uint32_t *)(mem+0x30000)!=g_eax) { puts("FAIL I/O status differs"); return 0; }
     return 1;
 }
-int main(void) {
+static int check_retail_handles(void) {
+    HANDLE first = guest_open();
+    HANDLE second = guest_open();
+    HANDLE third = guest_open();
+    /* Slot 4 is occupied by the boot thread. Retail file opens consume the
+     * next slot, and closes push their slots onto a LIFO free list. */
+    int ok = (uintptr_t)first == 8 && (uintptr_t)second == 12 &&
+             (uintptr_t)third == 16;
+    if (first != INVALID_HANDLE_VALUE)
+        ok = guest_close(first) && ok;
+    if (third != INVALID_HANDLE_VALUE)
+        ok = guest_close(third) && ok;
+
+    HANDLE newest = guest_open();
+    HANDLE oldest = guest_open();
+    ok = ok && newest == third && oldest == first &&
+         invoke(newest, "Save*", 1, 1) && g_eax == 0 &&
+         active_searches() == 1;
+    if (newest != INVALID_HANDLE_VALUE)
+        ok = guest_close(newest) && ok && active_searches() == 0;
+    if (oldest != INVALID_HANDLE_VALUE)
+        ok = guest_close(oldest) && ok;
+    if (second != INVALID_HANDLE_VALUE)
+        ok = guest_close(second) && ok;
+    puts(ok ? "PASS: retail handle spacing, LIFO reuse and directory close"
+            : "FAIL: retail handle spacing, LIFO reuse or directory close");
+    return ok;
+}
+
+int main(int argc, char **argv) {
     char root[MAX_PATH], path[MAX_PATH];
     GetTempPathA(MAX_PATH,root); sprintf(path,"%sxml1-dir-test-%lu",root,GetCurrentProcessId());
     if(!CreateDirectoryA(path,NULL)) return 10;
@@ -98,6 +127,14 @@ int main(void) {
     query=recomp_lookup_kernel(*(uint32_t *)(mem+0x10000));
     close_guest=recomp_lookup_kernel(*(uint32_t *)(mem+0x10004));
     map_status=recomp_lookup_kernel(*(uint32_t *)(mem+0x10008));
+    if (argc == 2 && strcmp(argv[1], "--retail-handles") == 0) {
+        CloseHandle(h);
+        int ok = check_retail_handles();
+        RemoveDirectoryA(child);
+        RemoveDirectoryA(path);
+        VirtualFree(mem, 0, MEM_RELEASE);
+        return ok ? 0 : 1;
+    }
     int ok=invoke(h,"Save*",1,1);
     XBOX_FILE_DIRECTORY_INFORMATION *e=(void *)(mem+0x31000);
     if(ok && (g_eax || e->FileNameLength!=8 || memcmp(e->FileName,"SaveSlot",8) || !(e->FileAttributes&16))) {
@@ -136,6 +173,31 @@ int main(void) {
     h=guest_open();
     if(ok) ok=active_searches()==0 && invoke(h,"Save*",0,1) && g_eax==0;
     if(h!=INVALID_HANDLE_VALUE) guest_close(h);
+#if defined(_WIN32)
+    if (ok) {
+        const uint64_t volume_time = 130000000000000000ULL;
+        char file[MAX_PATH];
+        snprintf(file, sizeof file, "%s\\MediaFile", path);
+        HANDLE media = CreateFileA(file, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                                   FILE_ATTRIBUTE_ARCHIVE, NULL);
+        ok = media != INVALID_HANDLE_VALUE;
+        if (ok)
+            CloseHandle(media);
+        h = ok ? guest_open() : INVALID_HANDLE_VALUE;
+        ok = ok && h != INVALID_HANDLE_VALUE &&
+             xbox_SetDiscDirectoryMetadata(path, volume_time) &&
+             invoke(h, "MediaFile", 1, 1) && g_eax == 0 &&
+             e->FileAttributes == XBOX_FILE_ATTRIBUTE_READONLY &&
+             (uint64_t)e->CreationTime.QuadPart == volume_time &&
+             (uint64_t)e->LastAccessTime.QuadPart == volume_time &&
+             (uint64_t)e->LastWriteTime.QuadPart == volume_time &&
+             (uint64_t)e->ChangeTime.QuadPart == volume_time;
+        if (h != INVALID_HANDLE_VALUE)
+            ok = guest_close(h) && ok;
+        DeleteFileA(file);
+        puts(ok ? "PASS: XDVDFS directory metadata" : "FAIL: XDVDFS directory metadata");
+    }
+#endif
     RemoveDirectoryA(child); RemoveDirectoryA(path); VirtualFree(mem,0,MEM_RELEASE);
     if(!ok) return 1;
     puts("PASS: directory ABI/filter/restart/status, guest/direct close, 144 slot-reuse cycles and fresh searches"); return 0;

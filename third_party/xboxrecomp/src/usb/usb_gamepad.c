@@ -38,6 +38,12 @@ static const uint8_t s_device_desc[18] = {
     0x01            /* bNumConfigurations                         */
 };
 
+static const uint8_t s_original_device_desc[18] = {
+    18, 0x01, 0x10, 0x01, 0, 0, 0, 0x40, /* USB 1.10, 64-byte control packets */
+    0x5E, 0x04, 0x02, 0x02, 0x00, 0x01,  /* Microsoft 0x0202, version 1.00 */
+    1, 2, 3, 1                          /* String indices and configuration count */
+};
+
 /* Configuration, interface and both endpoints, in the one block a
  * GET_DESCRIPTOR(CONFIGURATION) returns. wTotalLength covers all of it. */
 static const uint8_t s_config_desc[32] = {
@@ -53,6 +59,12 @@ static const uint8_t s_config_desc[32] = {
 
 static uint8_t s_address[USB_GAMEPAD_MAX];
 static uint8_t s_configuration[USB_GAMEPAD_MAX];
+static int s_original_model;
+
+void usb_gamepad_set_original_model(int enabled)
+{
+    s_original_model = enabled != 0;
+}
 
 uint8_t usb_gamepad_address(int pad) { return s_address[pad & 3]; }
 int usb_gamepad_configured(int pad) { return s_configuration[pad & 3] != 0; }
@@ -82,6 +94,28 @@ static int copy_out(uint8_t *out, int max, const uint8_t *src, int len,
     return len;
 }
 
+static int original_string_descriptor(uint8_t *out, int max, const UsbSetup *setup)
+{
+    static const char *const strings[] = {NULL, "QEMU", "Microsoft Xbox Controller", "1"};
+    static const uint8_t language[] = {4, DESC_STRING, 0x09, 0x04};
+    unsigned index = setup->wValue & 0xFFu;
+    uint8_t descriptor[64];
+    size_t length;
+
+    if (!index)
+        return copy_out(out, max, language, (int)sizeof language, setup->wLength);
+    if (index >= sizeof strings / sizeof strings[0])
+        return -1;
+    length = strlen(strings[index]);
+    descriptor[0] = (uint8_t)(2 + 2 * length);
+    descriptor[1] = DESC_STRING;
+    for (size_t i = 0; i < length; ++i) {
+        descriptor[2 + 2 * i] = (uint8_t)strings[index][i];
+        descriptor[3 + 2 * i] = 0;
+    }
+    return copy_out(out, max, descriptor, descriptor[0], setup->wLength);
+}
+
 int usb_gamepad_control(int pad, const UsbSetup *setup, uint8_t *out, int max)
 {
     int is_in = (setup->bmRequestType & 0x80) != 0;
@@ -92,16 +126,13 @@ int usb_gamepad_control(int pad, const UsbSetup *setup, uint8_t *out, int max)
         case REQ_GET_DESCRIPTOR:
             switch (setup->wValue >> 8) {
             case DESC_DEVICE:
-                return copy_out(out, max, s_device_desc,
+                return copy_out(out, max, s_original_model ? s_original_device_desc : s_device_desc,
                                 (int)sizeof s_device_desc, setup->wLength);
             case DESC_CONFIGURATION:
                 return copy_out(out, max, s_config_desc,
                                 (int)sizeof s_config_desc, setup->wLength);
             case DESC_STRING:
-                /* No string descriptors. Stalling is the correct answer and
-                 * the one a host expects; returning an empty descriptor gets
-                 * read as a malformed one. */
-                return -1;
+                return s_original_model ? original_string_descriptor(out, max, setup) : -1;
             default:
                 return -1;
             }
@@ -170,12 +201,12 @@ int usb_gamepad_control(int pad, const UsbSetup *setup, uint8_t *out, int max)
      * a clean enumeration and a title that still saw no gamepad.
      */
     if ((setup->bmRequestType & 0x60u) == 0x40u) {   /* vendor */
-        static const uint8_t xid_desc[16] = {
+        const uint8_t xid_desc[16] = {
             0x10,           /* bLength                                  */
             0x42,           /* bDescriptorType: XID                     */
             0x00, 0x01,     /* bcdXid 1.00                              */
             0x01,           /* bType: gamepad                           */
-            0x02,           /* bSubType: gamepad S                      */
+            s_original_model ? 0x01 : 0x02, /* bSubType */
             20,             /* bMaxInputReportSize                      */
             6,              /* bMaxOutputReportSize                     */
             0xFF, 0xFF, 0xFF, 0xFF,   /* wAlternateProductIds[0..1]     */

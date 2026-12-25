@@ -24,6 +24,9 @@ typedef struct {
     uint16_t wLength;
 } UsbSetup;
 
+/* Select the USB identity before starting OHCI. Controller S is the default. */
+void usb_gamepad_set_original_model(int enabled);
+
 /* Answer a control request.
  *
  * Returns the number of bytes written to `out` (at most `max`), or -1 if the

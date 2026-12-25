@@ -245,6 +245,8 @@ uint32_t xbox_ContiguousInUseBytes(void);
 int xbox_Nv2aMirrorFence(uint32_t device_ptr_va,
                          uint32_t put_off, uint32_t get_ptr_off);
 void xbox_SetRtcEpoch(uint64_t epoch);
+void xbox_SetVirtualTickCount(uint32_t ms);
+int  xbox_GetVirtualTickInit(uint32_t *out_ms);
 
 /* Where the mirrored fence word is (0 if none is registered or it does not
  * resolve into the contiguous window). For the pushbuffer executor. */
@@ -579,6 +581,10 @@ HANDLE xbox_GetMappingHandle(void);
 /* Carve a simulated stack for a spawned thread. Returns the Xbox VA of the
  * stack top, or 0 when the cap is reached or the heap is out. */
 uint32_t xbox_AllocThreadStack(void);
+
+/* The first title thread on the opt-in retail launch stack. */
+uint32_t xbox_AllocRetailLaunchStack(uint32_t size);
+int xbox_RetailLaunchStackContains(uint32_t va, uint32_t size);
 
 /* Stacks in use and the cap, to tell which of the two a 0 above meant. */
 void xbox_ThreadStackCounts(int *live, int *cap);

@@ -141,6 +141,37 @@ static void *g_mcpx_memory = NULL;
 #define XBOX_FLASH_BASE 0xFF000000u
 #define XBOX_FLASH_SIZE (1u * 1024u * 1024u)
 static void *g_flash_memory = NULL;
+
+/* System VA occupied before the first title thread on the retail kernel:
+ * eight bootstrap pages, the initial pool page, the 64 KiB file cache and
+ * two 12 KiB kernel stacks, each with a guard page. */
+#define RETAIL_SYSTEM_VA_BASE 0xD0000000u
+#define RETAIL_BOOT_SYSTEM_PAGES (8u + 1u + 16u + 2u * (3u + 1u))
+#define RETAIL_LAUNCH_GUARD (RETAIL_SYSTEM_VA_BASE + RETAIL_BOOT_SYSTEM_PAGES * 4096u)
+#define RETAIL_LAUNCH_MAPPING_SIZE 0x200000u
+static void *g_retail_launch_mapping;
+static uint32_t g_retail_launch_stack_top;
+
+uint32_t xbox_AllocRetailLaunchStack(uint32_t size)
+{
+    DWORD old;
+    uint32_t base = RETAIL_LAUNCH_GUARD + 4096u;
+
+    if (!g_retail_launch_mapping || !size ||
+        size > RETAIL_LAUNCH_MAPPING_SIZE - (base - RETAIL_SYSTEM_VA_BASE))
+        return 0;
+    if (!VirtualProtect((void *)(g_memory_offset + RETAIL_LAUNCH_GUARD),
+                        4096u, PAGE_NOACCESS, &old))
+        return 0;
+    g_retail_launch_stack_top = base + ((size + 4095u) & ~4095u);
+    return g_retail_launch_stack_top;
+}
+
+int xbox_RetailLaunchStackContains(uint32_t va, uint32_t size)
+{
+    return va >= RETAIL_LAUNCH_GUARD + 4096u &&
+           (uint64_t)va + size <= g_retail_launch_stack_top;
+}
 /* The contiguous window's backing section. It is a file mapping rather than
  * plain committed memory for one reason: the tiled aperture has to be a
  * second view of the very same bytes, and only a mapping can be mapped
@@ -414,6 +445,9 @@ static size_t xbox_TiledApertureSize(void)
 
 static HANDLE g_nv2a_ack_thread = NULL;
 static volatile LONG g_nv2a_ack_stop = 0;
+static volatile LONG g_xbox_virtual_tick_mode = 0;
+static volatile uint32_t g_xbox_virtual_tick_value = 0;
+static SRWLOCK g_xbox_virtual_tick_lock = SRWLOCK_INIT;
 
 /*
  * NV2A busy-bit acknowledgement.
@@ -1921,12 +1955,40 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
          * up XNet. A live clock is also just the truth -- KeTickCount ticks on
          * hardware whether or not anyone is asleep. GetTickCount() shares the
          * millisecond unit, so the rate matches. */
-        *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
-                               + g_memory_offset) = GetTickCount();
+        if (!InterlockedCompareExchange(&g_xbox_virtual_tick_mode, 0, 0)) {
+            AcquireSRWLockExclusive(&g_xbox_virtual_tick_lock);
+            if (!g_xbox_virtual_tick_mode)
+                *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
+                                       + g_memory_offset) = GetTickCount();
+            ReleaseSRWLockExclusive(&g_xbox_virtual_tick_lock);
+        }
 
         Sleep(0);  /* yield; the waiter is spinning on another core */
     }
     return 0;
+}
+
+void xbox_SetVirtualTickCount(uint32_t ms)
+{
+    AcquireSRWLockExclusive(&g_xbox_virtual_tick_lock);
+    g_xbox_virtual_tick_value = ms;
+    InterlockedExchange(&g_xbox_virtual_tick_mode, 1);
+    if (g_memory_offset) {
+        *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
+                               + g_memory_offset) = ms;
+    }
+    ReleaseSRWLockExclusive(&g_xbox_virtual_tick_lock);
+}
+
+int xbox_GetVirtualTickInit(uint32_t *out_ms)
+{
+    int enabled;
+    AcquireSRWLockShared(&g_xbox_virtual_tick_lock);
+    enabled = g_xbox_virtual_tick_mode != 0;
+    if (enabled && out_ms)
+        *out_ms = g_xbox_virtual_tick_value;
+    ReleaseSRWLockShared(&g_xbox_virtual_tick_lock);
+    return enabled;
 }
 
 static void xbox_Nv2aAckStart(void)
@@ -2124,6 +2186,64 @@ int recomp_guest_longjmp(uint32_t buf_va, uint32_t value)
 
         s_jmp_used = i + 1;   /* the inner buffers died with their frames */
         longjmp(s_jmp[i].native, value ? (int)value : 1);
+    }
+    return 0;
+}
+
+/* Non-local stack-pointer save/restore (MASM-style saved-esp unwind).
+ * Hand-written assembly frequently saves `esp` into a global slot at a
+ * top-level entry point and later restores `esp = [slot]` from a deeply
+ * nested helper followed by either a jump back into the saving function
+ * (`target_va != 0`) or a `pop ebp; ret` directly out of it (`target_va == 0`).
+ * Pairing the global slot with a native jmp_buf unwinds the abandoned C frames
+ * cleanly instead of returning through them with a reset guest esp.
+ */
+typedef struct {
+    uint32_t slot_va;
+    jmp_buf  native;
+} recomp_esp_slot;
+
+static RECOMP_TLS recomp_esp_slot s_esp_jmp[RECOMP_JMPBUF_SLOTS];
+static RECOMP_TLS int             s_esp_jmp_used;
+static RECOMP_TLS uint32_t        s_esp_unwind_target;
+
+jmp_buf *recomp_esp_save_slot(uint32_t slot_va)
+{
+    int i;
+    for (i = 0; i < s_esp_jmp_used; i++)
+        if (s_esp_jmp[i].slot_va == slot_va)
+            return &s_esp_jmp[i].native;
+    if (s_esp_jmp_used >= RECOMP_JMPBUF_SLOTS)
+        s_esp_jmp_used = RECOMP_JMPBUF_SLOTS - 1;
+    s_esp_jmp[s_esp_jmp_used].slot_va = slot_va;
+    return &s_esp_jmp[s_esp_jmp_used++].native;
+}
+
+uint32_t recomp_esp_unwind_target(void)
+{
+    return s_esp_unwind_target;
+}
+
+void recomp_esp_disarm(uint32_t slot_va)
+{
+    int i;
+    for (i = s_esp_jmp_used - 1; i >= 0; i--) {
+        if (s_esp_jmp[i].slot_va == slot_va) {
+            s_esp_jmp_used = i;
+            return;
+        }
+    }
+}
+
+int recomp_esp_unwind(uint32_t slot_va, uint32_t target_va)
+{
+    int i;
+    for (i = s_esp_jmp_used - 1; i >= 0; i--) {
+        if (s_esp_jmp[i].slot_va != slot_va)
+            continue;
+        s_esp_unwind_target = target_va;
+        s_esp_jmp_used = i + 1;
+        longjmp(s_esp_jmp[i].native, 1);
     }
     return 0;
 }
@@ -3229,6 +3349,22 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
             if (stack_size < 1 * MB) stack_size = 1 * MB;
         }
 
+        const char *retail_vm = getenv("RECOMP_RETAIL_VM");
+        if (retail_vm && atoi(retail_vm) != 0) {
+            /* Keep private runtime allocations above the title's VA arena.
+             * Its first kernel-selected reservation starts after the image. */
+            const uint32_t runtime_heap = 4 * MB;
+            const uint32_t runtime_size = XBOX_REGION_STACK_OFF + stack_size + runtime_heap;
+            uint32_t backed_top = (uint32_t)g_memory_size & ~0xFFFFu;
+            if (backed_top <= runtime_size ||
+                !guest_vmem_init_backed(g_memory_offset, image_end, backed_top - runtime_size)) {
+                fprintf(stderr, "  ERROR: unable to establish the retail VA arena\n");
+                return FALSE;
+            }
+            region = backed_top - runtime_size;
+            stack_base = region + XBOX_REGION_STACK_OFF;
+        }
+
         g_xbox_region_base = region;
         g_xbox_stack_base  = stack_base;
         g_xbox_stack_size  = stack_size;
@@ -3700,6 +3836,16 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
         #undef KERNEL_ALLOC_SIZE
     }
 
+    {
+        const char *retail_stack = getenv("RECOMP_RETAIL_LAUNCH_STACK");
+        if (retail_stack && !strcmp(retail_stack, "1")) {
+            g_retail_launch_mapping = layout_commit_at(
+                (void *)(g_memory_offset + RETAIL_SYSTEM_VA_BASE), RETAIL_LAUNCH_MAPPING_SIZE);
+            if (!g_retail_launch_mapping)
+                fprintf(stderr, "  WARNING: could not map the retail launch stack\n");
+        }
+    }
+
     /* Initialize the dynamic heap. */
     fprintf(stderr, "  Heap: %u MB at Xbox VA 0x%08X-0x%08X\n",
             (unsigned)((XBOX_HEAP_TOP - XBOX_HEAP_BASE) / (1024 * 1024)),
@@ -3940,6 +4086,15 @@ void xbox_ProtectMirrorsForDebug(void)
 
 void xbox_MemoryLayoutShutdown(void)
 {
+    if (g_retail_launch_mapping) {
+#if defined(_WIN32)
+        VirtualFree(g_retail_launch_mapping, 0, MEM_RELEASE);
+#else
+        VirtualFree(g_retail_launch_mapping, RETAIL_LAUNCH_MAPPING_SIZE, MEM_RELEASE);
+#endif
+        g_retail_launch_mapping = NULL;
+        g_retail_launch_stack_top = 0;
+    }
     if (g_kernel_memory) {
         VirtualFree(g_kernel_memory, 0, MEM_RELEASE);
         g_kernel_memory = NULL;
@@ -4488,10 +4643,35 @@ static int contig_page_free(uint32_t q, int avoid_image)
              && q < (g_xbox_image_hi + CONTIG_PAGE - 1) / CONTIG_PAGE);
 }
 
+/* The retail kernel searches down from the highest eligible physical page.
+ * Keeping this selectable preserves the layout expected by existing titles. */
+static uint32_t contig_alloc_retail(uint32_t lo, uint32_t limit,
+                                    uint32_t n, uint32_t alignment)
+{
+    uint32_t p, q;
+    if (limit < n || limit - n < lo)
+        return 0;
+    p = (limit - n) & ~(alignment - 1);
+    while (p >= lo) {
+        for (q = p; q < p + n && contig_page_free(q, 1); ++q)
+            ;
+        if (q == p + n) {
+            contig_take(p, n);
+            return XBOX_CONTIG_BASE + p * CONTIG_PAGE;
+        }
+        if (p < alignment || p - alignment < lo)
+            break;
+        p -= alignment;
+    }
+    return 0;
+}
+
 uint32_t xbox_ContiguousAllocEx(uint32_t size, uint32_t alignment,
                                 uint32_t phys_lo, uint32_t phys_hi)
 {
     uint32_t n, align_pages, lo_page, limit, p, q, pass, result = 0;
+    const char *retail_setting = getenv("RECOMP_RETAIL_CONTIG");
+    int retail = retail_setting && atoi(retail_setting) != 0;
 
     if (alignment < CONTIG_PAGE) alignment = CONTIG_PAGE;
     if (alignment & (alignment - 1)) {            /* round up to a power of 2 */
@@ -4510,7 +4690,10 @@ uint32_t xbox_ContiguousAllocEx(uint32_t size, uint32_t alignment,
 
     contig_lock();
     if (lo_page < g_contig_first_free) lo_page = g_contig_first_free;
-    for (pass = contig_avoid_image() ? 0 : 1; pass < 2 && !result; pass++) {
+    if (retail)
+        result = contig_alloc_retail(lo_page, limit, n, align_pages);
+    for (pass = contig_avoid_image() ? 0 : 1;
+         !retail && pass < 2 && !result; pass++) {
         int avoid = pass == 0;
         p = (lo_page + align_pages - 1) & ~(align_pages - 1);
         while ((uint64_t)p + n <= limit) {

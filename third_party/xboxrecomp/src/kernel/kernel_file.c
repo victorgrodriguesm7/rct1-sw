@@ -877,12 +877,41 @@ typedef struct {
     HANDLE file_handle;
     HANDLE find_handle;
     BOOL   first_done;
+    BOOL   from_disc;
     WIN32_FIND_DATAW find_data;
 } DIR_CONTEXT;
 
 static DIR_CONTEXT s_dir_contexts[MAX_DIR_CONTEXTS];
 static CRITICAL_SECTION s_dir_cs;
 static BOOL s_dir_cs_init = FALSE;
+static WCHAR s_disc_root[MAX_PATH];
+static DWORD s_disc_root_length;
+static LARGE_INTEGER s_disc_volume_time;
+
+BOOL xbox_SetDiscDirectoryMetadata(const char *root, uint64_t volume_time)
+{
+    WCHAR wide_root[MAX_PATH], resolved[MAX_PATH];
+    HANDLE dir;
+    DWORD length;
+
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, root, -1, wide_root, MAX_PATH))
+        return FALSE;
+    dir = CreateFileW(wide_root, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE |
+                      FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (dir == INVALID_HANDLE_VALUE)
+        return FALSE;
+    length = GetFinalPathNameByHandleW(dir, resolved, MAX_PATH, FILE_NAME_NORMALIZED);
+    CloseHandle(dir);
+    if (!length || length >= MAX_PATH)
+        return FALSE;
+    if (resolved[length - 1] == L'\\')
+        --length;
+    memcpy(s_disc_root, resolved, sizeof(WCHAR) * length);
+    s_disc_root[length] = L'\0';
+    s_disc_root_length = length;
+    s_disc_volume_time.QuadPart = volume_time;
+    return TRUE;
+}
 
 static DIR_CONTEXT* find_or_create_dir_context(HANDLE FileHandle, BOOL create)
 {
@@ -964,6 +993,9 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
             IoStatusBlock->Status = STATUS_UNSUCCESSFUL;
             return STATUS_UNSUCCESSFUL;
         }
+        ctx->from_disc = s_disc_root_length && path_len >= s_disc_root_length &&
+                         !_wcsnicmp(dir_path, s_disc_root, s_disc_root_length) &&
+                         (!dir_path[s_disc_root_length] || dir_path[s_disc_root_length] == L'\\');
         WCHAR* clean_path = dir_path;
         if (wcsncmp(clean_path, L"\\\\?\\", 4) == 0)
             clean_path += 4;
@@ -1024,6 +1056,14 @@ NTSTATUS __stdcall xbox_NtQueryDirectoryFile(
     entry->EndOfFile.QuadPart = ((LONGLONG)ctx->find_data.nFileSizeHigh << 32) | ctx->find_data.nFileSizeLow;
     entry->AllocationSize.QuadPart = (entry->EndOfFile.QuadPart + 4095) & ~4095LL;
     entry->FileAttributes = ctx->find_data.dwFileAttributes;
+    if (ctx->from_disc) {
+        /* XDVDFS files have the volume timestamp and read-only attributes.
+         * Host timestamps and archive bits describe extraction, not the disc. */
+        entry->CreationTime = entry->LastAccessTime =
+            entry->LastWriteTime = entry->ChangeTime = s_disc_volume_time;
+        entry->FileAttributes = (entry->FileAttributes & XBOX_FILE_ATTRIBUTE_DIRECTORY)
+                              ? XBOX_FILE_ATTRIBUTE_DIRECTORY : XBOX_FILE_ATTRIBUTE_READONLY;
+    }
     entry->FileNameLength = name_len;
     {
         ULONG header_size = (ULONG)((ULONG_PTR)&((PXBOX_FILE_DIRECTORY_INFORMATION)0)->FileName);

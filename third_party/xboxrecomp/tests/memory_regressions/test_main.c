@@ -55,6 +55,7 @@
 #include "kernel.h"
 #include "xbox_memory_layout.h"
 #include "guest_vmem.h"
+#include "usb_gamepad.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +72,8 @@ extern recomp_func_t recomp_lookup_kernel(uint32_t xbox_va);
 extern RECOMP_TLS uint32_t g_eax, g_esp;
 extern uint32_t g_xbox_image_lo, g_xbox_image_hi;
 
-enum { S_ALLOC, S_FREE, S_QUERY, S_CALLOC, S_CFREE, S_PROTECT, N_SLOTS };
+enum { S_ALLOC, S_FREE, S_QUERY, S_CALLOC, S_CFREE, S_PROTECT,
+       S_CS_INIT, S_CS_ENTER, S_CS_LEAVE, S_DEVICE_CREATE, S_DEVICE_DELETE, N_SLOTS };
 static const uint32_t ORD[N_SLOTS] = {
     184,   /* NtAllocateVirtualMemory */
     199,   /* NtFreeVirtualMemory */
@@ -79,6 +81,11 @@ static const uint32_t ORD[N_SLOTS] = {
     166,   /* MmAllocateContiguousMemoryEx */
     171,   /* MmFreeContiguousMemory */
     182,   /* MmSetAddressProtect */
+    291,   /* RtlInitializeCriticalSection */
+    277,   /* RtlEnterCriticalSection */
+    294,   /* RtlLeaveCriticalSection */
+    65,    /* IoCreateDevice */
+    68,    /* IoDeleteDevice */
 };
 
 static uint32_t scratch;                 /* guest VA of a 64 KB block */
@@ -212,6 +219,118 @@ static void set_env(const char *name, const char *value)
 #endif
 }
 
+static void check_retail_vm(void)
+{
+    uint32_t first = 0, second = 0, size = 0x100000, info[7];
+    uint32_t next_base = (g_xbox_image_hi + 0xFFFFu) & ~0xFFFFu;
+    uint32_t status = nt_alloc_at(&first, &size, 0x2000);
+    check(status == 0 && first == next_base && size == 0x100000,
+          "retail reservation begins on the first granule after the image", NULL);
+    if (status)
+        return;
+    status = nt_query(first, info);
+    check(status == 0 && info[4] == 0x2000 && info[3] == 0x100000,
+          "retail query reports the reservation separately from commit", NULL);
+
+    size = 0x1001;
+    status = nt_alloc_at(&second, &size, 0x801000);
+    check(status == 0 && second == first + 0x100000 && size == 0x2000 && second < scratch,
+          "retail commit without a base reserves consecutive page-rounded space", NULL);
+    if (status)
+        return;
+    *G(second) = 0xDEADBEEF;
+    check(nt_release(second) == 0, "retail release removes the reservation", NULL);
+    uint32_t reused;
+    status = nt_alloc(0x1001, &reused);
+    check(status == 0 && reused == second && *G(reused) == 0,
+          "retail release makes the granule reusable with zeroed pages", NULL);
+}
+
+static void check_guest_cs(void)
+{
+    uint32_t address = OUT_VA;
+    uint32_t *lock = G(address);
+
+    /* Retail dispatcher header and self-linked wait list observed at title tick 0. */
+    const uint32_t initialized[] = {0x00040001, 0, address + 8, address + 8,
+                                    UINT32_MAX, 0, 0};
+    memset(lock, 0xA5, sizeof initialized + sizeof *lock);
+    call(S_CS_INIT, 1, &address);
+    check(memcmp(lock, initialized, sizeof initialized) == 0 && lock[7] == 0xA5A5A5A5,
+          "first guest critical section initializes the retail structure", NULL);
+    call(S_CS_ENTER, 1, &address);
+    check(lock[4] == 0 && lock[5] == 1 && lock[6] != 0,
+          "guest critical section records its owner", NULL);
+    call(S_CS_LEAVE, 1, &address);
+    check(memcmp(lock, initialized, sizeof initialized) == 0,
+          "guest critical section returns to its initialized state", NULL);
+}
+
+static void check_device_object(void)
+{
+    uint32_t args[6] = {OUT_VA + 0x40, 0x170u, OUT_VA + 0x80, 0x3Au, 0, OUT_VA};
+    uint32_t status = call(S_DEVICE_CREATE, 6, args);
+    uint32_t object = *G(OUT_VA);
+
+    check(status == 0 && object, "IoCreateDevice returns a guest device object", NULL);
+    if (status || !object)
+        return;
+
+    /* The retail XPP device at the return from IoCreateDevice. */
+    const uint32_t expected[] = {
+        0x01B80003u, 0, args[0], 0, 0, 0x18u, object + 0x48, 0x0001003Au, 0, 0,
+        0x000C0014u, object + 0x2C, object + 0x2C,
+        0x00040001u, 1, object + 0x3C, object + 0x3C, 0
+    };
+    check(memcmp(G(object), expected, sizeof expected) == 0,
+          "device body, queue, mount event and extension match the retail layout", NULL);
+    check(*G(object + 0x48u) == 0 && *G(object + 0x1B4u) == 0,
+          "IoCreateDevice clears the extension", NULL);
+    call(S_DEVICE_DELETE, 1, &object);
+}
+
+static void check_gamepad_model(void)
+{
+    UsbSetup request = {0xC1, 6, 0x4200, 0, 16};
+    uint8_t descriptor[64];
+    int size;
+
+    size = usb_gamepad_control(0, &request, descriptor, sizeof descriptor);
+    check(size == 16 && descriptor[5] == 2, "the default XID subtype is Controller S", NULL);
+
+    usb_gamepad_set_original_model(1);
+    size = usb_gamepad_control(0, &request, descriptor, sizeof descriptor);
+    check(size == 16 && descriptor[4] == 1 && descriptor[5] == 1 &&
+          descriptor[6] == 20 && descriptor[7] == 6,
+          "XID subtype and report sizes match the xemu original controller", NULL);
+
+    request = (UsbSetup){0x80, 6, 0x0100, 0, 18};
+    size = usb_gamepad_control(0, &request, descriptor, sizeof descriptor);
+    check(size == 18 && descriptor[7] == 64 && descriptor[10] == 2 && descriptor[11] == 2,
+          "USB packet size and product ID match the original controller", NULL);
+
+    request = (UsbSetup){0x80, 6, 0x0301, 0x0409, 4};
+    size = usb_gamepad_control(0, &request, descriptor, sizeof descriptor);
+    check(size == 4 && descriptor[0] == 10 && descriptor[1] == 3 &&
+          descriptor[2] == 'Q' && descriptor[3] == 0,
+          "USB string requests respect the requested length", NULL);
+}
+
+static void check_launch_stack(void)
+{
+    uint32_t top = xbox_AllocRetailLaunchStack(0x10000u);
+
+    check(top == 0xD0032000u, "first 64 KiB retail kernel stack ends at the oracle address", NULL);
+    if (!top)
+        return;
+    check(xbox_RetailLaunchStackContains(top - 0x10000u, 0x10000u) &&
+          !xbox_RetailLaunchStackContains(top - 0x11000u, 0x1000u) &&
+          !xbox_RetailLaunchStackContains(top - 4, 8),
+          "only the writable stack belongs to the launch stack range", NULL);
+    *G(top - 4) = 0x5A5A5A5Au;
+    check(*G(top - 4) == 0x5A5A5A5Au, "retail stack memory is writable", NULL);
+}
+
 int main(int argc, char **argv)
 {
     const char *mode = argc > 1 ? argv[1] : "default";
@@ -220,6 +339,11 @@ int main(int argc, char **argv)
     int ext128 = !strcmp(mode, "ext-vma-128");
     int ext = ext128 || !strcmp(mode, "ext-vma");
     int avoid = !strcmp(mode, "contig-avoid-image");
+    int retail = !strcmp(mode, "retail-vm");
+    int retail_contig = !strcmp(mode, "retail-contig");
+    int guest_cs = !strcmp(mode, "guest-cs");
+    int device_object = !strcmp(mode, "device-object");
+    int launch_stack = !strcmp(mode, "launch-stack");
     int split_off = !strcmp(mode, "heap-split-off");
     size_t xbe_len = 0;
     unsigned char *xbe;
@@ -227,7 +351,8 @@ int main(int argc, char **argv)
     int i;
 
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (!reclaim && !ext && !avoid && !split_off && strcmp(mode, "default")) {
+    if (!reclaim && !ext && !avoid && !split_off && !retail && !retail_contig &&
+        !guest_cs && !device_object && !launch_stack && strcmp(mode, "default")) {
         printf("unknown mode '%s'\n", mode);
         return 2;
     }
@@ -235,10 +360,20 @@ int main(int argc, char **argv)
         set_env("RECOMP_HEAP_RECLAIM", "1");
     if (ext)
         set_env("RECOMP_EXT_VMA", "1");
+    if (retail)
+        set_env("RECOMP_RETAIL_VM", "1");
+    if (retail_contig) {
+        set_env("RECOMP_RETAIL_CONTIG", "1");
+        set_env("RECOMP_HEAP_RECLAIM", "1");
+    }
     if (avoid)
         set_env("RECOMP_CONTIG_AVOID_IMAGE", "1");
     if (split_off)
         set_env("RECOMP_HEAP_SPLIT", "0");
+    if (guest_cs)
+        set_env("RECOMP_CS_MODE", "guest");
+    if (launch_stack)
+        set_env("RECOMP_RETAIL_LAUNCH_STACK", "1");
     if (ext128)
         xbox_SetTotalRam(XBOX_DEVKIT_RAM);
 
@@ -265,6 +400,42 @@ int main(int argc, char **argv)
         }
     }
     printf("mode: %s\n", mode);
+
+    if (guest_cs || device_object || launch_stack) {
+        if (guest_cs)
+            check_guest_cs();
+        else if (device_object) {
+            check_device_object();
+            check_gamepad_model();
+        } else
+            check_launch_stack();
+        xbox_MemoryLayoutShutdown();
+        free(xbe);
+        return failures != 0;
+    }
+
+    if (retail) {
+        check_retail_vm();
+        xbox_MemoryLayoutShutdown();
+        free(xbe);
+        return failures != 0;
+    }
+
+    if (retail_contig) {
+        uint32_t a = xbox_ContiguousAllocEx(0x60, 0, 0, 0x07FFFFFF);
+        uint32_t b = xbox_ContiguousAllocEx(0x80000, 0, 0, 0x07FFFFFF);
+        uint32_t c = xbox_ContiguousAllocEx(0x258000, 0x4000, 0, 0x07FFFFFF);
+        uint32_t d = xbox_ContiguousAllocEx(0x60, 0, 0, 0x07FFFFFF);
+        check(a == 0x83FDF000 && b == 0x83F5F000 &&
+              c == 0x83D04000 && d == 0x83F5E000,
+              "retail contiguous allocation follows the reference sequence", NULL);
+        xbox_ContiguousFree(d);
+        check(xbox_ContiguousAllocEx(0x60, 0, 0, 0x07FFFFFF) == d,
+              "retail contiguous allocation reuses the highest free page", NULL);
+        xbox_MemoryLayoutShutdown();
+        free(xbe);
+        return failures != 0;
+    }
 
     /* 0. A contiguous block and the loaded image share physical numbers
      * unless RECOMP_CONTIG_AVOID_IMAGE keeps the block out of the image. */

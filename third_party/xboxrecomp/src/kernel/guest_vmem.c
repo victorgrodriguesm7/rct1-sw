@@ -35,6 +35,7 @@ static uint32_t s_mirror_lo;    /* first address that aliases low memory */
 static uint32_t s_lo;           /* first tracked address: the top of the mirrors */
 static uint32_t s_top;          /* end of what the host let us reserve */
 static ptrdiff_t s_offset;      /* host address minus guest address */
+static int s_backed;            /* layout already mapped these host pages */
 static SRWLOCK s_lock = SRWLOCK_INIT;
 
 static uint32_t page_index(uint32_t va) { return (va - s_lo) / VMEM_PAGE; }
@@ -104,12 +105,27 @@ int guest_vmem_init(ptrdiff_t offset, uint64_t mirror_lo, uint64_t mirror_top)
     return 1;
 }
 
+int guest_vmem_init_backed(ptrdiff_t offset, uint32_t start, uint32_t end)
+{
+    if (s_pages || !start || end <= start || ((start | end) & 0xFFFFu))
+        return 0;
+    s_pages = calloc((end - start) / VMEM_PAGE, sizeof s_pages[0]);
+    if (!s_pages)
+        return 0;
+    s_offset = offset;
+    s_mirror_lo = s_lo = start;
+    s_top = end;
+    s_backed = 1;
+    return 1;
+}
+
 void guest_vmem_shutdown(void)
 {
-    if (s_pages)
+    if (s_pages && !s_backed)
         VirtualFree((void *)((uintptr_t)s_lo + (uintptr_t)s_offset), 0, MEM_RELEASE);
     free(s_pages);
     s_pages = NULL;
+    s_backed = 0;
 }
 
 /* Commits [start, end) of the host reservation. Zeroes the pages, as
@@ -118,6 +134,8 @@ static int extvma_commit(uint32_t start, uint32_t end)
 {
     void *host = (void *)((uintptr_t)start + (uintptr_t)s_offset);
 
+    if (s_backed)
+        return 1;
     if (!VirtualAlloc(host, (SIZE_T)(end - start), MEM_COMMIT, PAGE_READWRITE)) {
         fprintf(stderr, "guest_vmem: failed to commit %p (%u bytes, error %lu)\n",
                 host, end - start, GetLastError());
@@ -150,6 +168,16 @@ static int range_owned_by(uint32_t start, uint32_t end, uint32_t owner)
     return 1;
 }
 
+static uint32_t find_free_backed_range(uint32_t size)
+{
+    uint64_t page_size = ((uint64_t)size + VMEM_PAGE - 1) & ~(uint64_t)(VMEM_PAGE - 1);
+
+    for (uint32_t start = s_lo; start + page_size <= s_top; start += 0x10000u)
+        if (range_is_free(start, start + (uint32_t)page_size))
+            return start;
+    return 0;
+}
+
 static int allocate_locked(uint32_t *base, uint32_t *size, uint32_t alloc_type,
                            uint32_t protect, uint32_t *status)
 {
@@ -160,6 +188,16 @@ static int allocate_locked(uint32_t *base, uint32_t *size, uint32_t alloc_type,
     int is_commit  = (alloc_type & MEM_COMMIT_FLAG) != 0;
     uint64_t end64;
 
+    if (s_backed && !requested_base && requested_size && (is_reserve || is_commit)) {
+        requested_base = find_free_backed_range(requested_size);
+        if (!requested_base) {
+            *status = STATUS_NO_MEMORY;
+            return 1;
+        }
+        /* A kernel-selected commit creates its own reservation. */
+        is_reserve = 1;
+    }
+
     /* Between the start of the mirrors and the top of them, every address is
      * physical RAM seen again: there is no distinct memory to hand out, and a
      * title that reserved there would zero live data at the wrapped address
@@ -167,7 +205,8 @@ static int allocate_locked(uint32_t *base, uint32_t *size, uint32_t alloc_type,
      * range. Refuse both cleanly, so the caller's own address-mismatch retry
      * picks a real address. */
     if (requested_base < s_lo || (requested_base >= s_top && requested_base < GUEST_VMEM_TOP)) {
-        *status = STATUS_CONFLICTING_ADDRESSES;
+        *status = s_backed && !requested_base ? STATUS_INVALID_PARAMETER :
+                                               STATUS_CONFLICTING_ADDRESSES;
         return 1;
     }
 
@@ -228,8 +267,7 @@ int guest_vmem_allocate(uint32_t *base, uint32_t *size, uint32_t alloc_type,
 {
     int handled;
 
-    /* base = 0 means "anywhere", and anything below the mirrors is the heap's. */
-    if (!s_pages || *base < s_mirror_lo)
+    if (!s_pages || (!s_backed && *base < s_mirror_lo))
         return 0;
     AcquireSRWLockExclusive(&s_lock);
     handled = allocate_locked(base, size, alloc_type, protect, status);
@@ -297,7 +335,7 @@ int guest_vmem_free(uint32_t *base, uint32_t *size, uint32_t free_type,
 {
     int handled;
 
-    if (!s_pages || *base < s_mirror_lo)
+    if (!s_pages || (!s_backed && *base < s_mirror_lo))
         return 0;
     AcquireSRWLockExclusive(&s_lock);
     handled = free_locked(base, size, free_type, status);
@@ -322,7 +360,8 @@ int guest_vmem_query(uint32_t address, uint32_t info[7])
     guest_page_t first;
     uint32_t start, end;
 
-    if (!s_pages || address < s_mirror_lo || address >= GUEST_VMEM_TOP)
+    if (!s_pages || address < s_mirror_lo || address >= GUEST_VMEM_TOP ||
+        (s_backed && address >= s_top))
         return 0;
 
     /* The mirrors are never tracked, so left alone a query reports them as one

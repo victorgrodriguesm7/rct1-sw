@@ -1,5 +1,5 @@
 #pragma once
-/* Page tracker for guest address space above the RAM mirrors.
+/* Page tracker for guest virtual reservations.
  *
  * The heap (xbox_HeapAlloc, xbox_ReserveAlloc) hands out addresses inside the
  * mapped range and never honours a caller-supplied base: it gives whatever its
@@ -15,9 +15,8 @@
  * Opt-in, RECOMP_EXT_VMA=1. Without it nothing here is initialised and every
  * function answers "not mine" (returns 0), so the bridge behaves as before.
  *
- * Everything below g_memory_size (RAM, or the mapped size when a title asked
- * for one) is not this file's business. What lies between there and the top of
- * the mirrors aliases low memory, and is refused or reported reserved.
+ * The alternative backed mode tracks the low title arena separately from the
+ * runtime heap. The memory layout owns the backing in this mode.
  */
 #include <stddef.h>
 #include <stdint.h>
@@ -32,6 +31,8 @@
  * the top of user space (a 128 MB map), where there is nothing above them to
  * track. Returns 1 when the tracker is live. */
 int guest_vmem_init(ptrdiff_t offset, uint64_t mirror_lo, uint64_t mirror_top);
+/* Track the writable mapping between the image and the runtime scratch area. */
+int guest_vmem_init_backed(ptrdiff_t offset, uint32_t start, uint32_t end);
 void guest_vmem_shutdown(void);
 
 /* True once guest_vmem_init has succeeded. */
