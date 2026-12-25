@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import struct
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +29,17 @@ def require(ok, reason):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def disc_volume_time():
+    disc = read_json(ROOT / "docs/binary-manifest.json")["disc_image"]
+    with (ROOT / disc["local_relpath"]).open("rb") as image:
+        image.seek(32 * 2048)
+        descriptor = image.read(2048)
+    signature = b"MICROSOFT*XBOX*MEDIA"
+    require(len(descriptor) == 2048 and descriptor.startswith(signature)
+            and descriptor.endswith(signature), "Invalid XDVDFS volume descriptor")
+    return struct.unpack_from("<Q", descriptor, 28)[0]
 
 
 def hash_region(data, exclusions):
@@ -144,7 +156,7 @@ class Plan:
 
     def emit(self, probe):
         checks = None if probe else self.reference()
-        print(self.xbe_sha, self.filetime, len(self.steps), self.start)
+        print(self.xbe_sha, self.filetime, disc_volume_time(), len(self.steps), self.start)
         for step in self.steps:
             print(step["tick"], step["payload"])
         for key, (va, size) in self.regions.items():

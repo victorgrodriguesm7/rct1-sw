@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
-  "note": "Partitioned guest RAM regions for M2 lockstep oracle SHA-256 hashing. Covers 100% of .data (0x004D66C0..0x0089F810) and DATASEG (0x0089F820..0x0089FAF0), split along M0 static reference-density boundaries.",
+  "note": "M2 RAM map for .data and DATASEG. The only omissions are the individually identified kernel and CRT objects below.",
   "sections_baseline": {
     "data_va": "0x004D66C0",
     "data_vsize": "0x003C9150",
@@ -76,7 +76,7 @@
       "struct_type": "LIBCMT _locktable[36]",
       "callsite_va": "0x001A12CE",
       "ordinal": 0,
-      "reason": "LIBCMT _mtinitlocks/_mtterm table (36 x 8-byte entries) holding host/guest heap-allocated RTL_CRITICAL_SECTION pointers (0x0093xxxx in xemu vs 0x00D4xxxx on host)"
+      "reason": "LIBCMT _mtinitlocks/_mtterm table (36 x 8-byte entries). Static locks receive slots at 0x00888BD0; lazy entries receive heap-allocated RTL_CRITICAL_SECTION pointers. The lock structures themselves are hashed."
     },
     {
       "id": "xpp_usb_ktimer_1",

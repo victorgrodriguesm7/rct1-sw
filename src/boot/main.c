@@ -15,6 +15,7 @@
 
 #include <xbox/xboxrecomp.h>
 #include <ohci.h>
+#include <usb_gamepad.h>
 #include "verify.h"
 
 #define RCT1_ENTRY_VA   0x001910C2u
@@ -135,7 +136,7 @@ int main(int argc, char **argv)
     if (!load_xbe(xbe_path, &xbe_data, &xbe_size))
         return 1;
 
-    if (scenario && !verify_init(scenario, probe, xbe_data, xbe_size)) {
+    if (scenario && !verify_init(scenario, probe, xbe_data, xbe_size, game_dir)) {
         free(xbe_data);
         return 2;
     }
@@ -145,10 +146,20 @@ int main(int argc, char **argv)
     /* OHCI's physical addresses must distinguish the image from DMA blocks. */
     _putenv_s("RECOMP_CONTIG_AVOID_IMAGE", "1");
     _putenv_s("RECOMP_TITLE_KEVENTS", "1");
+    _putenv_s("RECOMP_RETAIL_HANDLES", "1");
+    _putenv_s("RECOMP_RETAIL_VM", "1");
+    _putenv_s("RECOMP_RETAIL_CONTIG", "1");
+    if (scenario && !GetEnvironmentVariableA("RECOMP_RETAIL_LAUNCH_STACK", NULL, 0))
+        _putenv_s("RECOMP_RETAIL_LAUNCH_STACK", "1");
+    /* Verification hashes the guest's critical-section headers and lock state. */
+    if (scenario && !GetEnvironmentVariableA("RECOMP_CS_MODE", NULL, 0))
+        _putenv_s("RECOMP_CS_MODE", "guest");
     _putenv_s("RECOMP_DISPATCH_GATE", "1");
     _putenv_s("RECOMP_VBLANK", "paced");
-    if (scenario && (!probe || !strcmp(scenario, "forest_frontiers_idle")))
+    if (scenario && (!probe || !strcmp(scenario, "forest_frontiers_idle"))) {
         _putenv_s("RECOMP_USB", "1");
+        usb_gamepad_set_original_model(1);
+    }
     _putenv_s("RECOMP_AC97_READY", "1");
     _putenv_s("RECOMP_MUTE", "1");
     _putenv_s("RECOMP_SAVE_DIR", "");

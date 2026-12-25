@@ -34,6 +34,7 @@ static Exclusion exclusions[MAX_EXCLUSIONS];
 static Checkpoint points[CHECKPOINTS];
 static Step steps[MAX_STEPS];
 static unsigned step_count, exclusion_count, next_point, next_tick, start_tick;
+static unsigned divergences;
 static volatile LONG pad_step;
 static const char *scenario;
 static bool probe, forest;
@@ -105,11 +106,11 @@ static void replay(int pad, uint8_t *payload)
         memcpy(payload, steps[index - 1].payload, 18);
 }
 
-static bool read_plan(FILE *f, const char *actual)
+static bool read_plan(FILE *f, const char *actual, const char *game_dir)
 {
     char pinned[65];
-    unsigned long long epoch;
-    if (fscanf(f, "%64s %llu %u %u", pinned, &epoch, &step_count, &start_tick) != 4 ||
+    unsigned long long epoch, disc_time;
+    if (fscanf(f, "%64s %llu %llu %u %u", pinned, &epoch, &disc_time, &step_count, &start_tick) != 5 ||
         strcmp(actual, pinned) || !epoch || step_count > MAX_STEPS)
         return false;
     for (unsigned i = 0; i < step_count; ++i) {
@@ -144,10 +145,11 @@ static bool read_plan(FILE *f, const char *actual)
                 return false;
     }
     xbox_SetRtcEpoch(epoch);
-    return true;
+    return xbox_SetDiscDirectoryMetadata(game_dir, disc_time);
 }
 
-bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size)
+bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size,
+                 const char *game_dir)
 {
     char cmd[160], actual[65];
     if (strcmp(id, "boot_to_title") && strcmp(id, "forest_frontiers_idle")) {
@@ -163,7 +165,7 @@ bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size)
     FILE *f = _popen(cmd, "r");
     if (!f)
         return false;
-    bool valid = read_plan(f, actual);
+    bool valid = read_plan(f, actual, game_dir);
     if (_pclose(f) != 0 || !valid) {
         fprintf(stderr, "Invalid or unavailable oracle plan for %s\n", id);
         return false;
@@ -172,23 +174,26 @@ bool verify_init(const char *id, bool diagnostic, const void *xbe, size_t size)
     forest = !strcmp(id, "forest_frontiers_idle");
     usb_gamepad_replay = replay;
     _putenv_s("RECOMP_UNIMPL_TRAP", "1");
-    _putenv_s("RECOMP_WATCHDOG_SECS", "120");
+    if (!getenv("RECOMP_WATCHDOG_SECS"))
+        _putenv_s("RECOMP_WATCHDOG_SECS", "120");
     return true;
+}
+
+static uint32_t verify_stack_return(void)
+{
+    if ((g_esp >= 0x10000u && g_esp <= 0x03FFFFFCu) ||
+        xbox_RetailLaunchStackContains(g_esp, sizeof(uint32_t)))
+        return *(const uint32_t *)(g_xbox_mem_offset + g_esp);
+    return 0;
 }
 
 void verify_fault(const char *kind, uint32_t va)
 {
     /* Returning from an unresolved tail jump can unbalance the guest stack. */
     if (scenario) {
-        uint32_t ret = g_esp >= 0x10000u && g_esp <= 0x03FFFFFCu
-            ? *(const uint32_t *)(g_xbox_mem_offset + g_esp) : 0;
+        uint32_t ret = verify_stack_return();
         fprintf(stderr, "guest fault=%s va=0x%08X boundaries=%u esp=0x%08X stack_top=0x%08X\n",
                 kind, va, next_tick, g_esp, ret);
-        fprintf(stderr, "fault ESI=%08X window_end=%08X\n",
-                g_esi, *(const uint32_t *)(g_xbox_mem_offset + 0x008884ACu));
-        fprintf(stderr, "window callback VAs=%08X,%08X\n",
-                *(const uint32_t *)(g_xbox_mem_offset + 0x008876E8u),
-                *(const uint32_t *)(g_xbox_mem_offset + 0x00887870u));
         for (unsigned i = 16; i; --i)
             fprintf(stderr, "recent call %08X\n", g_icall_trace[(g_icall_trace_idx - i) & 15]);
         _exit(4);
@@ -205,12 +210,25 @@ static void diff_snapshot(const Region *r, const uint8_t *data, const char *expe
     uint8_t *ref = malloc(r->size);
     if (ref && fread(ref, 1, r->size, f) == r->size && fgetc(f) == EOF &&
         digest_region(r, ref, hex) && !strcmp(hex, expected)) {
+        bool all = getenv("RCT1SW_DIFF_ALL") != NULL;
+        unsigned clusters = 0;
         for (unsigned i = 0; i < r->size; ++i) {
             if (!is_excluded(r->va + i) && ref[i] != data[i]) {
-                fprintf(stderr, "first difference offset=0x%X va=0x%08X\n", i, r->va + i);
-                break;
+                if (!all) {
+                    fprintf(stderr, "first difference offset=0x%X va=0x%08X\n", i, r->va + i);
+                    break;
+                }
+                unsigned start = i;
+                while (i + 1 < r->size && (is_excluded(r->va + i + 1) || ref[i + 1] != data[i + 1]))
+                    ++i;
+                if (clusters < 40)
+                    fprintf(stderr, "diff cluster #%u: va=0x%08X len=0x%X\n",
+                            clusters, r->va + start, i - start + 1);
+                ++clusters;
             }
         }
+        if (all)
+            fprintf(stderr, "total diff clusters=%u in %s\n", clusters, r->id);
     } else {
         fprintf(stderr, "Ignoring stale or invalid snapshot\n");
     }
@@ -218,11 +236,30 @@ static void diff_snapshot(const Region *r, const uint8_t *data, const char *expe
     fclose(f);
 }
 
-/* Entry observer only. No guest registers, calls or RAM are replaced. */
+/* Entry observer only. No guest registers, calls or RAM are replaced.
+ * Only the external kernel KeTickCount clock export is stepped deterministically
+ * (10000 + tick * 25 ms, matching xemu_capture.py) in --verify/--probe mode. */
 void recomp_call_profile_hit(uint32_t va)
 {
-    if (!scenario || va != 0x00195790u)
+    if (!scenario)
         return;
+    if (va == 0x00195770u) {
+        /* The reference pins KeTickCount at this helper's first read. Keep
+         * the earlier live clock for boot waits, then pin the initial value. */
+        xbox_SetVirtualTickCount(10000u);
+        return;
+    }
+    if (va == 0x00195680u) {
+        uint32_t ret = verify_stack_return();
+        if (ret == 0x0001107Cu) {
+            Sleep(25); /* drift-ok: host 40Hz pacing for OHCI/vblank in --verify */
+            xbox_SetVirtualTickCount(10000u + next_tick * 25u);
+        }
+        return;
+    }
+    if (va != 0x00195790u)
+        return;
+    xbox_SetVirtualTickCount(10000u + next_tick * 25u);
     const uint8_t *ram = (const uint8_t *)g_xbox_mem_offset;
     uint32_t tick = *(const volatile uint32_t *)(ram + 0x0089F440);
     uint32_t loop = *(const volatile uint32_t *)(ram + 0x0050AE08);
@@ -230,22 +267,35 @@ void recomp_call_profile_hit(uint32_t va)
         fprintf(stderr, "tick=%u expected_tick=%u loop=%u\n", tick, next_tick, loop);
         _exit(4);
     }
-    if ((unsigned)pad_step < step_count && steps[pad_step].tick == tick)
+    uint32_t expected_previous_ms = 10000u + (tick ? tick - 1u : 0u) * 25u;
+    uint32_t previous_ms = *(const uint32_t *)(ram + 0x0089F138u);
+    if (previous_ms != expected_previous_ms) {
+        fprintf(stderr, "tick=%u previous_ms=%u expected_ms=%u\n",
+                tick, previous_ms, expected_previous_ms);
+        _exit(4);
+    }
+    if ((unsigned)pad_step < step_count && steps[pad_step].tick == tick) {
         InterlockedIncrement(&pad_step);
-    if (getenv("RCT1SW_PAD_DIAGNOSTIC") && forest && tick >= 88 && tick <= 270) {
+        /* Give the 8 ms OHCI polling thread one cycle to deliver the updated
+         * XID report through the genuine XPP USB path before this tick runs. */
+        Sleep(16); /* drift-ok: OHCI USB poll synchronization in --verify */
+    }
+    if (getenv("RCT1SW_PAD_DIAGNOSTIC") && forest && tick <= 270) {
         uint32_t active = *(const uint32_t *)(ram + 0x00888638u);
         uint32_t port = *(const uint32_t *)(ram + 0x0089E0C0u);
         uint32_t selected = *(const uint32_t *)(ram + 0x00506E04u);
         uint32_t report = port && port < 0x83FFFFE0u
             ? *(const uint8_t *)(ram + port + 20) : 0;
-        fprintf(stderr, "[PAD-DIAG] tick=%u active=%u port=%08X selected=%08X report=%02X delta=%u cursor=(%.1f,%.1f)\n",
+        fprintf(stderr, "[PAD-DIAG] tick=%u active=%u port=%08X selected=%08X report=%02X "
+                "delta=%u cache=%u cursor=(%.3f,%.3f)\n",
                 tick, active, port, selected, report, *(const uint32_t *)(ram + 0x0089F130u),
+                *(const uint32_t *)(ram + 0x004FA0E8u),
                 *(const float *)(ram + 0x0089DE78u), *(const float *)(ram + 0x0089DE28u));
     }
 
     Checkpoint *point = &points[next_point];
     if (tick == start_tick + point->tick) {
-        if (probe && forest &&
+        if (forest &&
             (_strnicmp((const char *)(ram + 0x005024A4), "sc0.sc4", 7) ||
              _strnicmp((const char *)(ram + 0x006F6978), "forest frontiers", 16))) {
             fprintf(stderr, "tick=%u scenario=%s park not loaded\n", point->tick, scenario);
@@ -258,14 +308,26 @@ void recomp_call_profile_hit(uint32_t va)
             if (!digest_region(r, data, hex))
                 _exit(5);
             if (!probe && strcmp(hex, point->sha[i])) {
+                ++divergences;
                 fprintf(stderr, "tick=%u region=%s expected=%s actual=%s\n",
                         point->tick, r->id, point->sha[i], hex);
+                fprintf(stderr, "  host rng0=0x%08X rng1=0x%08X 553104=0x%08X 553108=0x%08X 4FA0E8=%u\n",
+                        *(const uint32_t *)(ram + 0x4D750Au),
+                        *(const uint32_t *)(ram + 0x4D750Eu),
+                        *(const uint32_t *)(ram + 0x553104u),
+                        *(const uint32_t *)(ram + 0x553108u),
+                        *(const uint32_t *)(ram + 0x4FA0E8u));
                 diff_snapshot(r, data, point->sha[i]);
-                _exit(6);
+                if (!getenv("RCT1SW_DIFF_ALL"))
+                    _exit(6);
             }
         }
         printf("[%s] %s tick=%u regions=%d\n", probe ? "PROBE" : "VERIFY", scenario, point->tick, REGIONS);
         if (++next_point == CHECKPOINTS) {
+            if (divergences) {
+                fprintf(stderr, "[VERIFY FAIL] %s divergences=%u\n", scenario, divergences);
+                _exit(6);
+            }
             if (!probe)
                 printf("[VERIFY PASS] %s checkpoints=%u comparisons=%u divergences=0\n",
                        scenario, next_point, next_point * REGIONS);

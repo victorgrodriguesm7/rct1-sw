@@ -1,0 +1,277 @@
+diff --git a/hw/xbox/mcpx/apu/apu.c b/hw/xbox/mcpx/apu/apu.c
+index 1ee6dc4..cc8c0cb 100644
+--- a/hw/xbox/mcpx/apu/apu.c
++++ b/hw/xbox/mcpx/apu/apu.c
+@@ -254,6 +254,35 @@ static void se_frame(MCPXAPUState *d)
+     mcpx_debug_end_frame();
+ }
+ 
++/* Drive the same 32-sample frames from the emulated clock for oracle runs. */
++static void mcpx_apu_oracle_frame(void *opaque)
++{
++    MCPXAPUState *d = opaque;
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++
++    qemu_mutex_lock(&d->lock);
++    int mode = GET_MASK(qatomic_read(&d->regs[NV_PAPU_SECTL]),
++                        NV_PAPU_SECTL_XCNTMODE);
++    uint32_t fectl = qatomic_read(&d->regs[NV_PAPU_FECTL]);
++    bool voice_locked = false;
++    for (int i = 0; i < ARRAY_SIZE(d->vp.voice_locked); ++i) {
++        voice_locked |= qatomic_read(&d->vp.voice_locked[i]) != 0;
++    }
++    if (mode == NV_PAPU_SECTL_XCNTMODE_OFF ||
++        (fectl & (NV_PAPU_FECTL_FEMETHMODE_TRAPPED |
++                  NV_PAPU_FECTL_FEMETHMODE_HALTED))) {
++        d->set_irq = true;
++    } else if (!voice_locked) {
++        se_frame(d);
++    }
++    if (d->set_irq) {
++        update_irq(d);
++        d->set_irq = false;
++    }
++    qemu_mutex_unlock(&d->lock);
++    timer_mod_ns(d->oracle_timer, now + (EP_FRAME_US * 1000LL) / 8);
++}
++
+ static void *mcpx_apu_frame_thread(void *arg)
+ {
+     MCPXAPUState *d = MCPX_APU_DEVICE(arg);
+@@ -333,6 +362,12 @@ static void mcpx_apu_reset_hold(Object *obj, ResetType type)
+ {
+     MCPXAPUState *d = MCPX_APU_DEVICE(obj);
+ 
++    if (d->oracle_clock) {
++        qemu_mutex_lock(&d->lock);
++        mcpx_apu_reset_locked(d);
++        qemu_mutex_unlock(&d->lock);
++        return;
++    }
+     bql_unlock();
+     qemu_mutex_lock(&d->lock);
+     mcpx_apu_wait_for_idle(d);
+@@ -349,6 +384,26 @@ static void mcpx_apu_vm_state_change(void *opaque, bool running, RunState state)
+ {
+     MCPXAPUState *d = opaque;
+ 
++    if (d->oracle_clock) {
++        qemu_mutex_lock(&d->lock);
++        d->pause_requested = !running;
++        if (d->gp.dsp) {
++            if (running) {
++                dsp_sync_from_vm(d->gp.dsp);
++            } else {
++                dsp_sync_to_vm(d->gp.dsp);
++            }
++        }
++        if (d->ep.dsp) {
++            if (running) {
++                dsp_sync_from_vm(d->ep.dsp);
++            } else {
++                dsp_sync_to_vm(d->ep.dsp);
++            }
++        }
++        qemu_mutex_unlock(&d->lock);
++        return;
++    }
+     if (!running) {
+         bql_unlock();
+         qemu_mutex_lock(&d->lock);
+@@ -410,6 +465,7 @@ static void mcpx_apu_realize(PCIDevice *dev, Error **errp)
+     d->exiting = false;
+     d->is_idle = false;
+     d->pause_requested = true;
++    d->oracle_clock = g_getenv("XEMU_ORACLE_APU") != NULL;
+     qemu_mutex_init(&d->lock);
+     qemu_mutex_lock(&d->lock);
+     qemu_cond_init(&d->cond);
+@@ -425,9 +481,16 @@ static void mcpx_apu_realize(PCIDevice *dev, Error **errp)
+     }
+ 
+     qemu_add_vm_change_state_handler(mcpx_apu_vm_state_change, d);
+-    qemu_thread_create(&d->apu_thread, "mcpx.apu_thread", mcpx_apu_frame_thread,
+-                       d, QEMU_THREAD_JOINABLE);
+-    mcpx_apu_wait_for_idle(d);
++    if (d->oracle_clock) {
++        d->oracle_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
++                                       mcpx_apu_oracle_frame, d);
++        timer_mod_ns(d->oracle_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
++                     (EP_FRAME_US * 1000LL) / 8);
++    } else {
++        qemu_thread_create(&d->apu_thread, "mcpx.apu_thread", mcpx_apu_frame_thread,
++                           d, QEMU_THREAD_JOINABLE);
++        mcpx_apu_wait_for_idle(d);
++    }
+     qemu_mutex_unlock(&d->lock);
+ }
+ 
+@@ -435,6 +498,12 @@ static void mcpx_apu_exitfn(PCIDevice *dev)
+ {
+     MCPXAPUState *d = MCPX_APU_DEVICE(dev);
+ 
++    if (d->oracle_clock) {
++        timer_free(d->oracle_timer);
++        mcpx_apu_vp_finalize(d);
++        mcpx_apu_monitor_finalize(d);
++        return;
++    }
+     bql_unlock();
+     qemu_mutex_lock(&d->lock);
+     mcpx_apu_wait_for_idle(d);
+@@ -547,6 +616,23 @@ const VMStateDescription vmstate_vp_ssl_data = {
+     }
+ };
+ 
++static bool mcpx_apu_oracle_timer_needed(void *opaque)
++{
++    MCPXAPUState *d = opaque;
++    return d->oracle_clock;
++}
++
++static const VMStateDescription vmstate_mcpx_apu_oracle_timer = {
++    .name = "mcpx-apu/oracle-timer",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .needed = mcpx_apu_oracle_timer_needed,
++    .fields = (VMStateField[]) {
++        VMSTATE_TIMER_PTR(oracle_timer, MCPXAPUState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
+ static const VMStateDescription vmstate_mcpx_apu = {
+     .name = "mcpx-apu",
+     .version_id = 1,
+@@ -572,6 +658,10 @@ static const VMStateDescription vmstate_mcpx_apu = {
+         VMSTATE_UINT64_ARRAY(vp.voice_locked, MCPXAPUState, 4),
+         VMSTATE_END_OF_LIST()
+     },
++    .subsections = (const VMStateDescription * const []) {
++        &vmstate_mcpx_apu_oracle_timer,
++        NULL
++    },
+ };
+ 
+ static void mcpx_apu_class_init(ObjectClass *klass, const void *data)
+diff --git a/hw/xbox/mcpx/apu/apu_int.h b/hw/xbox/mcpx/apu/apu_int.h
+index ff13d42..fab1c06 100644
+--- a/hw/xbox/mcpx/apu/apu_int.h
++++ b/hw/xbox/mcpx/apu/apu_int.h
+@@ -77,6 +77,8 @@ typedef struct MCPXAPUState {
+ 
+     bool exiting;
+     bool set_irq;
++    bool oracle_clock;
++    QEMUTimer *oracle_timer;
+ 
+     QemuThread apu_thread;
+     QemuMutex lock;
+diff --git a/ui/xemu-input.c b/ui/xemu-input.c
+index 4fbc863..8cc9327 100644
+--- a/ui/xemu-input.c
++++ b/ui/xemu-input.c
+@@ -537,6 +537,9 @@ void xemu_input_update_sdl_kbd_controller_state(ControllerState *state)
+     state->buttons = 0;
+     memset(state->axis, 0, sizeof(state->axis));
+ 
++    if (g_getenv("XEMU_ORACLE_INPUT")) {
++        return;
++    }
+     const bool *kbd = SDL_GetKeyboardState(NULL);
+ 
+ #define KBD_STATE(btn) \
+@@ -734,6 +737,13 @@ void xemu_input_bind(int index, ControllerState *state, int save)
+         bound_controllers[index] = state;
+         bound_controllers[index]->bound = index;
+ 
++        if (g_getenv("XEMU_ORACLE_STATIC_INPUT")) {
++            DeviceState *hub = qdev_find_recursive(sysbus_get_default(), "oracle_hub");
++            assert(hub);
++            state->device = hub;
++            return;
++        }
++
+         char *tmp;
+ 
+         // Create controller's internal USB hub.
+diff --git a/ui/xemu.c b/ui/xemu.c
+index ade808e..58f06d0 100644
+--- a/ui/xemu.c
++++ b/ui/xemu.c
+@@ -48,6 +48,7 @@
+ #include "xemu-snapshots.h"
+ #include "xemu-version.h"
+ #include "xemu-os-utils.h"
++#include "migration/vmstate.h"
+ 
+ #include "data/xemu_64x64.png.h"
+ 
+@@ -119,7 +120,21 @@ static SDL_Window *m_window;
+ static SDL_GLContext m_context;
+ static QemuSemaphore display_init_sem;
+ static QemuSemaphore display_shutdown_sem;
+-static QEMUTimer *vblank_timer;
++typedef struct VBlankTimerState {
++    QEMUTimer *timer;
++} VBlankTimerState;
++
++static VBlankTimerState vblank;
++static QEMUClockType vblank_clock = QEMU_CLOCK_REALTIME;
++static const VMStateDescription vmstate_xemu_vblank = {
++    .name = "xemu-vblank-timer",
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (VMStateField[]) {
++        VMSTATE_TIMER_PTR(timer, VBlankTimerState),
++        VMSTATE_END_OF_LIST()
++    },
++};
+ static QemuThread vblank_thread;
+ static bool qemu_exiting;
+ static int exit_status;
+@@ -760,9 +775,9 @@ static void vblank_timer_callback(void *opaque)
+ {
+     struct xemu_console *scon = (struct xemu_console *)opaque;
+ 
+-    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_REALTIME);
++    int64_t now = qemu_clock_get_ns(vblank_clock);
+     process_vblank(scon);
+-    timer_mod_ns(vblank_timer, now + vblank_interval_ns);
++    timer_mod_ns(vblank.timer, now + vblank_interval_ns);
+ }
+ 
+ static void *vblank_timer_thread(void *opaque)
+@@ -944,6 +959,10 @@ static void poll_events(struct xemu_console *scon)
+     xemu_hud_should_capture_kbd_mouse(&kbd, &mouse);
+ 
+     while (SDL_PollEvent(ev)) {
++        if (g_getenv("XEMU_ORACLE_INPUT") &&
++            (ev->type == SDL_EVENT_KEY_DOWN || ev->type == SDL_EVENT_KEY_UP)) {
++            continue;
++        }
+         xemu_main_loop_lock();
+ 
+         // HUD must process events first so that if a controller is detached,
+@@ -1213,12 +1232,19 @@ static void display_init(DisplayState *ds, DisplayOptions *o)
+     // Register event watch to handle rendering during these operations.
+     SDL_AddEventWatch(event_watch_callback, &scon_list[0]);
+ 
++    if (g_getenv("XEMU_ORACLE_CLOCK")) {
++        use_vblank_timer_thread = false;
++        vblank_clock = QEMU_CLOCK_VIRTUAL;
++    }
+     if (use_vblank_timer_thread) {
+         qemu_thread_create(&vblank_thread, "vblank-timer", vblank_timer_thread,
+                            &scon_list[0], QEMU_THREAD_JOINABLE);
+     } else {
+-        vblank_timer = timer_new_ns(QEMU_CLOCK_REALTIME, vblank_timer_callback, &scon_list[0]);
+-        timer_mod_ns(vblank_timer, qemu_clock_get_ns(QEMU_CLOCK_REALTIME) + vblank_interval_ns);
++        vblank.timer = timer_new_ns(vblank_clock, vblank_timer_callback, &scon_list[0]);
++        timer_mod_ns(vblank.timer, qemu_clock_get_ns(vblank_clock) + vblank_interval_ns);
++        if (vblank_clock == QEMU_CLOCK_VIRTUAL) {
++            vmstate_register(NULL, 0, &vmstate_xemu_vblank, &vblank);
++        }
+     }
+ 
+     /* Tell main thread to go ahead and create the app and enter the run loop */

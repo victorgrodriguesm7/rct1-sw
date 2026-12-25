@@ -275,3 +275,254 @@ verification results.
 - **Finding:** Strict verification with OHCI enabled previously stopped at XPP `CLI` (`0x003D22A6`). Modeling `CLI`/`STI` with the x86 STI one-instruction interrupt shadow and integrating `t_cli_held`/`s_cli_held` with the dispatch gate and IRQ safe points allows XPP/OHCI initialization to complete and reach `tick=0` of `boot_to_title`. `RECOMP_CONTIG_AVOID_IMAGE=1` and `RECOMP_DISPATCH_GATE=1` are enabled in `src/boot/main.c`.
 - **Action / Fix:** Lifted `cli`/`sti` + STI shadow in `third_party/xboxrecomp/tools/recomp/lifter.py`; integrated `t_cli_held`/`s_cli_held` in `kernel_hal.c`, `kernel.h`, `recomp_types.h`, and `tests/irq_safe_points/test_main.c`; enabled `RECOMP_CONTIG_AVOID_IMAGE=1` and `RECOMP_DISPATCH_GATE=1` in `src/boot/main.c`; added fault stack/window diagnostics and `RCT1SW_PAD_DIAGNOSTIC` in `src/boot/verify.c`.
 - **Verification:** `python tools/gates/run_gates.py --tier lift` (6/6 PASS), `.venv\Scripts\python.exe -m unittest third_party.xboxrecomp.tools.recomp.test_lifter_interrupt_flag` (2/2 PASS). With OHCI enabled, `boot_to_title` reaches tick=0 and hits Blocker 2 (`va=0x00506964`, `HAL_SHUTDOWN_REGISTRATION+8`).
+
+## 2026-12-23 — XBE conformance mapping and XDVDFS directory metadata
+
+- **Milestone / Gate:** M2 / G4, G6 (open)
+- **Target:** `rct_american.xbe` (`f572a3cf...`), xemu 0.8.141
+- **Evidence:** The native phase intermittently skipped sections after
+  Windows allocations collided with their preferred addresses. The gate
+  reported zero vectors in one run and 151 or 173 in other runs.
+  Reserve the complete guest image before copying sections, restore it
+  between vectors, and retry an address collision in a fresh process.
+- **Evidence:** At tick 60, the first differing bytes at `0x004D7A30`
+  were the file attributes and three timestamps in the directory result.
+  `NtQueryDirectoryFile` (ordinal 207) is called at `0x001A4C39` and
+  `0x001A4CA0`. `0x001A4B01` copies those fields to the caller. The
+  xemu run reported read-only attributes and the XDVDFS volume time.
+  The host exposed extraction metadata from NTFS.
+- **Action / Fix:** Give the Windows HLE the volume time from the local
+  XISO and scope the directory metadata change to its extracted tree.
+  Use the four individually evidenced `KTIMER` objects, the shutdown
+  registration and CRT lock table as the only exclusions. Keep
+  `RCT1SW_DIFF_ALL` diagnostic while returning failure on any mismatch.
+- **Verification:** G0–G5 passed with 8,161 vectors, including 173
+  retail XBE vectors, and 79 verified generated files. The host's four
+  directory metadata diff clusters at tick 60 disappeared. The first
+  remaining difference in that run was the directory handle stored at
+  `0x004D7B70` by `0x0002A615`. The asset table at `0x0074B630`
+  still differed. `0x0002C0C9` adds the allocated base in `0x004D7BFC`
+  to each 16-byte entry, making allocation addresses observable in RAM.
+  The directory regression passed through ordinal 207. With the narrow
+  exclusions, independent xemu repeats differed on 4 of 28 digests per
+  scenario. The first title difference was `0x0088858C` at tick 60.
+  `0x0003325D` stores the result of the asset load at `0x00033255` there.
+  The first park difference was `0x008885B4` at relative tick 0. The
+  OHCI-enabled host reached all four park probe checkpoints and checked
+  both scenario identifiers through tick 600.
+- **Residual parity:** Against the staged xemu captures under the same
+  exclusions, the host reported 13 of 28 title digest differences and
+  16 of 28 park digest differences. A local QEMU record attempt with
+  both disk backends wrapped in `blkreplay` timed out reaching the clock
+  initialization breakpoint `0x00195770`. The captures remain diagnostic
+  while the reference is unstable.
+- **Clock experiment:** A separate xemu pair using instruction counting
+  and the pinned guest clock also differed on 4 of 28 title digests.
+  The first difference was `0x0088BFFC` at tick 60. The XPP OHCI
+  handler at `0x003D21E0` increments this counter before testing the
+  interrupt status.
+- **Gate result:** The final oracle-tier run passed G0–G5 and failed G6.
+  The configured title golden still has the previous region-map digest.
+  The configured park golden was accepted and failed at relative tick 0,
+  with the first differing byte at the directory handle `0x004D7B70`.
+
+## 2026-12-23 — Retail handle allocation and the next G6 pointer difference
+
+- **Milestone / Gate:** M2 / G6 (open)
+- **Target:** `rct_american.xbe` (`f572a3cf...`), xemu 0.8.141
+- **Evidence:** The reference kernel's `ObpObjectHandleTable` at
+  `0x8003ABC0` uses four-byte handle spacing and a LIFO free list. The
+  count and encoded free head after the startup thread creation at
+  `0x00191EE6` were 3 and `0x11`. After closing handle `0x0C` at
+  `0x00191C8A`, they were 2 and `0x0D`. The first DVD open at
+  `0x0019183E` returned `0x04`, and closing it at `0x00191989`
+  left one occupied slot and free head `0x05`.
+- **Action / Fix:** Use the retail table for this title. Allocate
+  file and synthetic device handles from its free list and give the
+  startup thread and its child their own client IDs.
+- **Verification:** Both Windows directory CTests passed, including the
+  retail spacing, LIFO reuse and close case. The host reached four
+  staged checkpoints per scene and matched the reference at
+  `0x004D7B70` wherever the enclosing region differed. The staged
+  digest totals are still 13 of 28 for title and 16 of 28 for park.
+  The first difference in the core globals moved to `0x004D7BFE`
+  at title tick 60 and park tick 0. The earliest title checkpoint
+  still differs at `0x00888646`.
+- **Next divergence:** Reference `NtAllocateVirtualMemory` returned
+  `0x008B0000` for the initial one-MiB reservation at `0x00193EB4`.
+  The large allocation returned at `0x0019470D` is observable
+  in the asset pointer stored at `0x004D7BFC`. A breakpoint-heavy
+  reference run used `0x00F20030`, while the staged capture used
+  `0x00E20030`. The breakpoint-heavy run took an additional
+  one-MiB reservation at `0x001938FA`. The host gave the large
+  allocation the base `0x017A0000` from its shared HLE heap. Both
+  the reference allocation sequence and the host address policy
+  need verification before recapturing the goldens.
+
+- **Virtual-memory follow-up:** A backed reservation tracker places
+  kernel-selected allocations above the loaded image and keeps the
+  runtime's stack and private heap separate. The staged comparison
+  reached all four checkpoints in both scenes. The first asset-base
+  difference and its dependent asset-table differences disappeared.
+  The title had 7 differing region digests out of 28 and the park had
+  8 out of 28. Seven memory regression modes passed, including
+  reservation, commit, query, release, reuse, and zero-fill.
+- **Contiguous-memory follow-up:** Independent reference stops at
+  `MmAllocateContiguousMemoryEx` returned `0x83FDF000`,
+  `0x83F5F000`, `0x83D04000`, and `0x83F5E000` for the first
+  four requests. Search downward with the requested physical bounds
+  and alignment. The eighth memory regression reproduced all four
+  addresses and verified reuse of the highest released page.
+  DirectSound's buffer at `0x004D9F9C` was `0x83C3703C` in
+  the reference. The earlier bottom-up allocation gave `0x8092B03C`.
+- **Kernel pool:** The reference `ExAllocatePoolWithTag` call
+  returning to `0x0039CBEF` allocated the first DirectSound object
+  at `0xD0008668`; `0x0039CB70` stores its interface pointer
+  `0xD0008674` at `0x00888694`. The HLE uses its private heap.
+  Reference pool initialization and allocation need to be modeled
+  before this difference can be resolved without an exclusion.
+- **Reference timing:** A locally built xemu 0.8.141 experiment schedules
+  VBlank on `QEMU_CLOCK_VIRTUAL` and uses instruction counting. Both
+  title runs reached ticks 0, 60, 150, and 300, but 3 of 28 region
+  digests differed. The first was the XPP interrupt counter at
+  `0x0088BFFC` at tick 60. This build alone is not a stable oracle.
+- **Host input:** The supplied profile binds `keyboard` to controller
+  port 1. The temporary capture profile now maps all 25 keyboard
+  controller fields to SDL's disabled scancode 0, retaining the virtual
+  controller and the XPP-scripted input. A replacement/idempotence check
+  passed on profiles with and without the original mapping section.
+  Captures made before this isolation may include physical key input.
+- **Isolated repeats:** With the virtual VBlank and APU clocks and
+  physical keyboard input disabled, two title captures differed in 3
+  of 28 region digests and two park captures differed in 4 of 28.
+  The park's first difference was the XPP interrupt counter at
+  `0x0088BFFC`. Record mode with both block devices using
+  `blkreplay` still did not reach `0x00195770` in 120 seconds.
+  A debugger interrupt stopped the guest in the kernel idle loop at
+  `0x8001B047`. `KeTickCount` advanced while idle and the target
+  entry address was still unmapped after 30 seconds. The goldens remain
+  pending.
+- **Flag-off regression:** The retail virtual-memory and contiguous-memory
+  options now treat the explicit value `0` as disabled. All nine memory
+  regression modes passed, including a run with both options set to `0`.
+- **Hot-state pointer map:** `0x00888644` is written at `0x00197360`
+  from allocation helper `0x0019E409`; the shell stores a D3D-created
+  resource at object offset `0x30` via `0x003A8A50`. The flag at
+  `0x00888648` is set separately at `0x00197442`. The audio slots
+  based at `0x008886BC` are spaced by `0x84` and are released by
+  `0x0019B440`–`0x0019B460`. The asset pointers beginning at
+  `0x0088858C` come from `0x00195850`, with stores including
+  `0x0003325D` and `0x000332FC`. Their allocation addresses remain
+  included in the digest.
+- **Audio-slot watchpoints:** An isolated xemu run stopped on the write
+  to `0x00888694` at `0x0039CB70`, then reached the first tick. The
+  field at `0x008887C8` was initialized by `0x0019B19C` and later
+  written by `0x0039F10C` as a DirectSound completion status. The field
+  at `0x008887D8` was initialized by `0x0019B178` and updated by
+  `0x0019ADFF` as data was submitted. These are live audio-slot fields.
+- **Clock boundary:** The reference clock helper starts at `0x00195770`
+  and immediately calls `0x00190B00`. Pin the host clock at that entry,
+  matching the xemu harness's first pinned read at `0x00190B05`.
+  A clock fixed from kernel startup made an earlier boot wait stall.
+  Serialize transition to virtual time with the host clock updater so a
+  concurrent update cannot overwrite the pinned value. Both harnesses now
+  validate the previous helper value on every main-loop boundary. The host
+  and xemu each reached 301 title and 871 park boundaries with this check.
+  The host still differed in 7 of 28 title and 8 of 28 park digests against
+  the staged reference. At park tick 0, both reference and host held
+  `8CAB4F07`, `7F716F40`, `87421D4A`, and `45811243` at the four
+  inspected RNG addresses. The cache counter at `0x004FA0E8`, incremented
+  at `0x0006371E`, was 3116 in the reference and 3363 in the host.
+- **Interrupted clock reads:** During a reference single-step from
+  `0x00190B05`, guest execution stopped at the kernel IRQ entry
+  `0x80030E4C`. The interrupted load later returned 10001 instead of
+  10000. Wait for the same stack frame to return to `0x00190B05`,
+  reapply the pinned value, and verify both EIP and EAX after the load.
+  The capture tool now uses instruction counting and seed 1. Its three
+  unit tests cover keyboard mapping and interruptions of the clock load.
+- **Saved-state repeats:** A local xemu build with virtual APU and VBlank
+  timers and a pre-created gamepad loaded a private snapshot taken at
+  `0x00195770`. One title repeat and two park comparisons agreed across
+  all 28 digests. An earlier park repeat differed in four digests, all
+  with a first difference at `0x0088BFFC`. Reference repeatability is
+  still open. The snapshot-based host comparisons reached all four
+  checkpoints per scene, with 7 differing digests in title and 8 in park.
+- **Asset heap:** At title tick 60 the matching resource payload starts
+  at `0x00932200` in xemu and `0x00932220` in the host. The host heap has
+  an extra 32-byte entry at `0x009321F0`, immediately before the entry
+  containing the resource. Both heaps have the same base (`0x008B0000`).
+  With allocation tracing enabled, both runs returned `0x00932200`
+  for the 336-byte request at `0x0019E3D7` while loading the first
+  cursor. The title still differed in 7 digests. Adding the trace
+  changed the observed host heap placement.
+- **Saved stack pointer:** `0x0003C521` writes ESP to `0x00501F00`.
+  A reference breakpoint at that instruction confirmed `0xD0031C40`,
+  which matches the checkpoint value. The first title call to
+  `PsCreateSystemThreadEx` requested a 64 KiB stack, and its nested
+  `MmCreateKernelStack` call returned top `0xD0032000`. The host runs
+  the first routine inline on the launcher stack. The value at
+  `0x00501F00` remains part of the digest because it is read by the
+  lifted unwind path.
+- **CRT critical sections:** `0x001A12CE` assigns 28-byte slots from
+  `0x00888BD0` to static entries in the CRT lock table. Its fallback
+  initializer at `0x001A25D3` calls kernel ordinal 291. The reference
+  slots at title tick 0 have dispatcher header `0x00040001`, a self-linked
+  wait list, lock count -1, and zero recursion and owner fields. Enable
+  the existing guest-structure mode in the verification runs, and
+  initialize its configuration before the first lock operation. The new
+  conformance case exercises the first initialization, acquire, and
+  release through the thunk dispatcher. All ten memory regressions passed.
+  At title tick 0 the hot-state mismatch fell from 131 to 41 byte clusters
+  against the same staged reference.
+- **Clock return experiment:** Normalizing EAX after the helper's `mov`
+  leaves the kernel tick export untouched. Two title captures agreed on
+  28 of 28 digests. Park repeats differed on 2, 1, and 3 of 28 digests,
+  with the first changed byte at the XPP interrupt counter `0x0088BFFC`.
+  This experiment was kept separate from the capture tool.
+- **Recapture:** Save the guest-visible VBlank and APU timer deadlines
+  with the boot state and restore it through QMP after initialization.
+  The new title and park references each matched in two independent
+  repeats (28 comparisons per repeat). Both goldens were replaced with
+  the captured digests under the six existing exclusions. The build
+  uses xemu commit `9896f073e739a46102d8f4b97c7eaa3bac54c1aa` and
+  `tools/oracle/xemu-virtual-devices.patch`.
+- **Host status:** The oracle tier passed G0–G5, with 8,161 conformance
+  vectors and 79 hash-verified generated files. G6 failed against the new
+  goldens. Full host runs reached all four checkpoints per scene, with
+  7 differing digests in title and 8 in park. The title's first difference
+  is the DirectSound interface at `0x00888694` (tick 0), and the park's
+  first core-global difference is the DirectSound state at `0x004D9FC8`
+  (relative tick 0).
+- **XPP device object:** Eight reference calls at `0x003CBFBD` returned
+  `DEVICE_OBJECT` bodies with a `0x170`-byte extension beginning at `+0x48`.
+  The eighth extended to `0xD001AC70`, which is the XPP free-list head at
+  `0x00888D98`. Kernel ordinal 65 initializes a device queue at `+0x28`
+  and an already signaled synchronization event at `+0x34` for this type.
+  The HLE and its lifecycle test use those offsets and initialize both
+  guest objects. The pointer still differs because the HLE allocation
+  comes from its private heap.
+- **XID controller model:** XPP prepares the vendor descriptor request at
+  `0x003CE03A` for the guest buffer at `0x0088BDB4`.
+  The saved-state reference reports original-controller subtype 1 at
+  `0x0088BDB9`, and the earlier host reported Controller S subtype 2.
+  Verification now selects the original controller identity. The USB
+  conformance case checks both subtype values, the original device ID,
+  and a short string response. The byte at `0x0088BDB9` matched in the
+  full host runs. Both scenarios still showed 7 and 8 digest differences,
+  respectively. The title's cursor allocations varied again from tick 60.
+- **Launch stack:** The system-page trace reproduced all 46 reservations
+  and 31 releases with first-fit selection from the retail arena. The first
+  64 KiB title stack has one guard page and ends at `0xD0032000`.
+  The setup routine at `0x8001C34A` reserves the `0x210`-byte FP context,
+  followed by DWORD-aligned TLS. At `0x00191E0F` the reference ESP was
+  `0xD0031DD0`, and at the saved-stack write it was `0xD0031C40`.
+  Verification now places the initial thread's stack and TLS there and
+  accepts that mapped stack in kernel buffer validation. The title's
+  entire core-global digest matched at tick 60. Full host runs differed
+  on 6 of 28 title digests and 8 of 28 park digests.
+- **Pool replay:** The measured size buckets, two-entry lookaside lists,
+  split direction and free-list rules reproduced the addresses of 564
+  small pool allocations through DirectSound initialization. The replay
+  supplied reference system-page addresses for page acquisition and for
+  the 21 page-sized requests. The runtime still needs to route its boot,
+  file, thread and device allocations through equivalent pool lifetimes.

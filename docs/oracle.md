@@ -124,15 +124,30 @@ mode (M2) that:
 Run at the repository root with Python on PATH, a Release build and the
 local pinned disc and extracted XBE. Use a disposable xemu profile with
 a clean HDD, local EEPROM, absolute paths, muted audio and a single
-neutral controller bound to port 1. Keep keyboard input idle if using a
-keyboard binding. The capture launches its own process with a temporary
-config, disk snapshot, fixed RTC base and loopback-only GDB/QMP sockets.
-It checks both input file hashes before launching.
+neutral controller bound to port 1. For a keyboard binding the temporary
+capture config maps the controller buttons and axes to the disabled SDL
+scancode, so physical keys cannot change the emulated controller report.
+The capture launches its own process with a temporary config, disk snapshot,
+fixed RTC base and loopback-only GDB/QMP sockets. It checks both input file
+hashes before launching. It uses instruction counting with
+`shift=1,sleep=off` and seeds the emulator's random source with 1.
+
+The M2 goldens were captured with xemu at commit
+`9896f073e739a46102d8f4b97c7eaa3bac54c1aa` and
+[`xemu-virtual-devices.patch`](../tools/oracle/xemu-virtual-devices.patch).
+The patch schedules VBlank and APU frames on the emulated clock and saves
+their timer deadlines. The restored `m2clock` state was saved on entry to
+the clock helper at `0x00195770`, with the static controller topology used
+by the capture tool. Keep the `boot.qcow2` and `boot.eeprom` pair in a local
+ignored directory. The capture tool copies the pair before restoring it
+through QMP, after the controller and display have initialized.
 
 ```powershell
-python tools/oracle/xemu_capture.py boot_to_title --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --snapshots
-python tools/oracle/xemu_capture.py forest_frontiers_idle --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --snapshots
-python tools/oracle/xemu_capture.py boot_to_title --xemu work/xemu/xemu.exe --config work/xemu/fresh.toml --check
+$xemu = 'work/xemu-toolchain/xemu-oracle-timers.exe'
+$config = 'work/xemu/fresh.toml'
+$clockState = 'work/oracle_out/m2-timers-snapshot'
+python tools/oracle/xemu_capture.py boot_to_title --xemu $xemu --config $config --restore-clock-state $clockState --check
+python tools/oracle/xemu_capture.py forest_frontiers_idle --xemu $xemu --config $config --restore-clock-state $clockState --check
 build/Release/rct1sw.exe --verify boot_to_title
 build/Release/rct1sw.exe --verify forest_frontiers_idle
 python tools/gates/run_gates.py --tier oracle
@@ -142,11 +157,19 @@ Capture replaces a golden only after the entire run succeeds. Optional
 `--snapshots` writes diagnostic RAM under `work/oracle_out/`. Use
 `--check` to measure xemu repeatability without replacing either file
 set. A local snapshot is used for a byte offset only if its hash matches
-the selected golden. A fixed RTC base alone does not guarantee identical
-device timing. All seven regions are compared in full.
+the selected golden. For a fresh boot, omit `--restore-clock-state` and
+check repeatability before using any resulting digest as a baseline.
+Both capture and verification hash the seven regions with the exclusions
+listed in `config/oracle/ram-regions.json`.
+The host defaults to `RECOMP_CS_MODE=guest` during verification so the
+hashed critical sections contain the Xbox dispatcher headers and lock state.
 
 A tick is entry to the helper at `0x00195790` from `0x00011010`, before
 incrementing the guest counter. Both counters must agree at every stop.
+The harness sets `KeTickCount` for the clock helper and checks the
+value it loaded. If an interrupt preempts the single step, the harness
+waits for the same call to resume and pins the clock again. The host and
+xemu also check the helper's previous timestamp at every loop boundary.
 Input events are absolute main-loop ticks and hold an 18-byte XID report
 until the next event. The xemu driver feeds the report at the XPP copy
 after checking its caller, length and controller handle. The PC feeds
