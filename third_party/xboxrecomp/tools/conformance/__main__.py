@@ -666,6 +666,9 @@ def _run_xbe(vcvars, workdir, runtime_inc, args):
     with open(os.path.join(workdir, "xbe_harness.c"), "w") as f:
         f.write(xbe_run.harness_source(os.path.abspath(args.xbe), sections,
                                        lifted, callable_))
+    # Keep the harness image away from low XBE addresses and give the
+    # 32-bit process room to place its own mappings above that range.
+    link_options = "/link /BASE:0x20000000 /LARGEADDRESSAWARE"
     if use_docker:
         # Built with the real MSVC, so the harness keeps its windows.h,
         # __asm {} and __try/__except exactly as written -- porting those to
@@ -676,10 +679,11 @@ def _run_xbe(vcvars, workdir, runtime_inc, args):
             if h.endswith(".h"):
                 shutil.copy(os.path.join(runtime_inc, h), workdir)
         r = _msvc(_MSVC_AMD64, "linux/amd64", workdir,
-                  "cl /nologo /W3 /EHa /I. xbe_harness.c /Fexbe_harness.exe")
+                  "cl /nologo /W3 /EHa /I. xbe_harness.c /Fexbe_harness.exe "
+                  + link_options)
     else:
         r = _cl(vcvars, workdir,
-                f'/W3 /EHa /I"{runtime_inc}" xbe_harness.c /Fexbe_harness.exe')
+                f'/W3 /EHa /I"{runtime_inc}" xbe_harness.c /Fexbe_harness.exe {link_options}')
     if r.returncode != 0:
         print("xbe harness build failed:" + nl + r.stdout + r.stderr,
               file=sys.stderr)
@@ -690,6 +694,7 @@ def _run_xbe(vcvars, workdir, runtime_inc, args):
     # to find out which function did it and leave that one out.
     exe = os.path.join(workdir, "xbe_harness.exe")
     skips, run = [], None
+    mapping_retries = 0
     for _ in range(40):
         if use_docker:
             # The title is mounted read-only rather than copied: it is the one
@@ -712,6 +717,9 @@ def _run_xbe(vcvars, workdir, runtime_inc, args):
         started = re.findall(r"@RUN ([0-9A-Fa-f]{8})", run.stdout)
         if run.returncode in (0, 1):
             break
+        if run.returncode == 3 and not started and mapping_retries < 12:
+            mapping_retries += 1
+            continue
         if not started:
             break
         casualty = int(started[-1], 16)
@@ -719,6 +727,8 @@ def _run_xbe(vcvars, workdir, runtime_inc, args):
             break
         skips.append(casualty)
 
+    if mapping_retries:
+        print(f"Retried XBE address reservation {mapping_retries} time(s)")
     print(nl.join(l for l in run.stdout.splitlines()
                   if not l.startswith("@RUN ")).strip())
     if skips:

@@ -281,6 +281,10 @@ extern RECOMP_TLS uint32_t g_seh_ebp;
 #include <setjmp.h>
 jmp_buf *recomp_setjmp_slot(uint32_t buf_va);
 int recomp_guest_longjmp(uint32_t buf_va, uint32_t value);
+jmp_buf *recomp_esp_save_slot(uint32_t slot_va);
+uint32_t recomp_esp_unwind_target(void);
+void     recomp_esp_disarm(uint32_t slot_va);
+int      recomp_esp_unwind(uint32_t slot_va, uint32_t target_va);
 extern RECOMP_TLS uint32_t g_ebp;
 
 /* EFLAGS.DF, and the signed step the string instructions take because of it.
@@ -1549,7 +1553,18 @@ void recomp_abi_violation_log(uint32_t va, uint32_t ebx0, uint32_t esi0,
  * keeps the counts (a project defines recomp_call_profile_hit). Diffing the counts
  * of two situations shows which functions one of them runs and the other does not. */
 void recomp_call_profile_hit(uint32_t va);
-#ifdef RECOMP_CALL_PROFILE_VA
+#if defined(RECOMP_CALL_PROFILE_VA) && defined(RECOMP_CALL_PROFILE_VA2) && defined(RECOMP_CALL_PROFILE_VA3)
+#define RECOMP_ABI_CALL(va, fn) do { \
+    if ((va) == RECOMP_CALL_PROFILE_VA || (va) == RECOMP_CALL_PROFILE_VA2 || \
+        (va) == RECOMP_CALL_PROFILE_VA3) recomp_call_profile_hit(va); \
+    (fn)(); \
+} while (0)
+#elif defined(RECOMP_CALL_PROFILE_VA) && defined(RECOMP_CALL_PROFILE_VA2)
+#define RECOMP_ABI_CALL(va, fn) do { \
+    if ((va) == RECOMP_CALL_PROFILE_VA || (va) == RECOMP_CALL_PROFILE_VA2) recomp_call_profile_hit(va); \
+    (fn)(); \
+} while (0)
+#elif defined(RECOMP_CALL_PROFILE_VA)
 #define RECOMP_ABI_CALL(va, fn) do { \
     if ((va) == RECOMP_CALL_PROFILE_VA) recomp_call_profile_hit(va); \
     (fn)(); \

@@ -28,8 +28,8 @@ from .disasm import Disassembler
 from .function_split import split_function
 from .lifter import (Lifter, lift_basic_block, detect_seh_helpers,
                      _RESULT_SNAPSHOT_SETTERS, _as_addr_set,
-                     detect_setjmp_helpers, _func_ident, _operand_width,
-                     publish_flags)
+                     detect_setjmp_helpers, detect_esp_unwind_slots,
+                     _func_ident, _operand_width, publish_flags)
 
 
 # Float compares snapshot at the compare as well, and their conditions read
@@ -2839,6 +2839,8 @@ class FunctionTranslator:
                 stop_mnemonics=("ud2", "hlt", "iret", "iretd")
                 if coalesced else ("iret", "iretd"))
             block_starts = {block.start for block in blocks}
+            self.lifter.func_block_addrs = block_starts
+            self.lifter._active_esp_save_slots = []
             for block in blocks:
                 last = block.last_insn
                 if last is None:
@@ -3765,6 +3767,8 @@ class BatchTranslator:
 
         setjmp_fn, longjmp_fn = detect_setjmp_helpers(
             helper_func_db, self.xbe_data, verbose=True)
+        esp_unwind_slots = detect_esp_unwind_slots(
+            helper_func_db, self.xbe_data, verbose=True)
 
         seh_prologs = frozenset(seh_prologs)
         self.translator.lifter.SEH_PROLOGS = seh_prologs
@@ -3774,6 +3778,7 @@ class BatchTranslator:
             {seh_epilog} if seh_epilog is not None else set())
         self.translator.lifter.SETJMP_FN = setjmp_fn
         self.translator.lifter.LONGJMP_FN = longjmp_fn
+        self.translator.lifter.esp_unwind_slots = esp_unwind_slots
         if not coalesce_json_paths:
             self.translator.discover_static_indirect_targets()
         self.translator.discover_cfg_ownership()

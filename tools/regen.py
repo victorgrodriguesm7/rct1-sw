@@ -246,6 +246,12 @@ def main() -> int:
         env,
     )
 
+    # Avoid shadowing third_party/xboxrecomp/templates/runtime/recomp_types.h
+    # via local `#include "recomp_types.h"` lookup in gen/*.c.
+    dup_types = GEN_DIR / "recomp_types.h"
+    if dup_types.is_file():
+        dup_types.unlink()
+
     mpath = write_regen_manifest(xbe_sha)
     if any("end" in row for row in json.loads(SEEDS_CONFIG.read_text(encoding="utf-8"))["seeds"]):
         run_step("bounded seeds", [py, str(Path(__file__).resolve()), "--xbe",

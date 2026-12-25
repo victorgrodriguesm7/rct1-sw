@@ -325,19 +325,15 @@ static unsigned char g_scratch[SCRATCH_SIZE];
 static unsigned char g_scratch_seed[SCRATCH_SIZE];
 static unsigned char g_scratch_native[SCRATCH_SIZE];
 
-/* A pristine copy of every mapped section, so a function that writes through a
+/* A pristine copy of the loaded image, so a function that writes through a
    pointer cannot leak state into the next run -- or into the other side of
    this one. */
-static unsigned char *g_pristine[64];
+static unsigned char *g_pristine;
 
 static int g_total, g_fail, g_faulted;
 
 static void reset_memory(void) {
-    size_t i;
-    for (i = 0; i < sizeof g_secs / sizeof g_secs[0]; i++)
-        if (g_pristine[i])
-            memcpy((void *)(uintptr_t)g_secs[i].va, g_pristine[i],
-                   g_secs[i].raw_size);
+    memcpy((void *)(uintptr_t)IMAGE_LO, g_pristine, IMAGE_HI - IMAGE_LO);
     memcpy(g_scratch, g_scratch_seed, SCRATCH_SIZE);
 }
 
@@ -353,49 +349,42 @@ static uint32_t real_arg(uint32_t v) {
 /* The image is mapped where the XBE was linked for, so a guest address is a
    host address: the lifted code's MEM32() and the original machine code read
    the very same bytes. Executable, because the original code is *run*. */
-static int commit(uintptr_t lo, uintptr_t hi) {
-    /* Reserve in 64 KB granules. The low address space is not one contiguous
-       free block, and adjacent XBE sections often share a granule, so a whole-
-       image reservation fails while a per-granule one succeeds. */
-    uintptr_t a;
-    for (a = lo & ~(uintptr_t)0xFFFF; a < hi; a += 0x10000) {
-        MEMORY_BASIC_INFORMATION mbi;
-        if (VirtualAlloc((LPVOID)a, 0x10000, MEM_RESERVE | MEM_COMMIT,
-                         PAGE_EXECUTE_READWRITE) == (LPVOID)a)
-            continue;
-        if (VirtualQuery((LPCVOID)a, &mbi, sizeof mbi)
-                && mbi.State == MEM_COMMIT)
-            continue;                   /* already ours from a shared granule */
-        return 0;
-    }
-    return 1;
-}
+enum { IMAGE_ERROR = 2, IMAGE_ADDRESS_BUSY = 3 };
 
 static int map_image(const char *path) {
+    void *requested = (void *)(uintptr_t)IMAGE_LO;
     FILE *f = fopen(path, "rb");
     size_t i;
-    int mapped = 0;
-    if (!f) { printf("cannot open %s@NL@", path); return 0; }
+    int status = 0;
+    if (!f) { printf("cannot open %s@NL@", path); return IMAGE_ERROR; }
+    /* Reserve the whole span so no section can alias an existing mapping.
+       A fresh process can place its stack and heap differently on retry. */
+    if (VirtualAlloc(requested, IMAGE_HI - IMAGE_LO, MEM_RESERVE | MEM_COMMIT,
+                     PAGE_EXECUTE_READWRITE) != requested) {
+        printf("XBE range %08X..%08X unavailable (Win32 error %lu)@NL@",
+               IMAGE_LO, IMAGE_HI, GetLastError());
+        fclose(f);
+        return IMAGE_ADDRESS_BUSY;
+    }
     for (i = 0; i < sizeof g_secs / sizeof g_secs[0]; i++) {
         uintptr_t lo = g_secs[i].va;
-        uintptr_t hi = (uintptr_t)g_secs[i].va + g_secs[i].raw_size;
-        if (!commit(lo, hi)) {
-            printf("  note: %08X..%08X unavailable, section skipped@NL@",
-                   (unsigned)lo, (unsigned)hi);
-            continue;
+        if (fseek(f, (long)g_secs[i].raw_off, SEEK_SET) != 0
+                || fread((void *)lo, 1, g_secs[i].raw_size, f) != g_secs[i].raw_size) {
+            printf("Cannot load XBE section at %08X@NL@", (unsigned)lo);
+            status = IMAGE_ERROR;
+            break;
         }
-        if (fseek(f, (long)g_secs[i].raw_off, SEEK_SET) != 0) continue;
-        if (fread((void *)lo, 1, g_secs[i].raw_size, f) != g_secs[i].raw_size)
-            continue;
-        g_pristine[i] = (unsigned char *)malloc(g_secs[i].raw_size);
-        if (g_pristine[i])
-            memcpy(g_pristine[i], (void *)lo, g_secs[i].raw_size);
-        mapped++;
     }
     fclose(f);
-    if (!mapped) { printf("mapped nothing@NL@"); return 0; }
+    if (status)
+        return status;
+    g_pristine = (unsigned char *)malloc(IMAGE_HI - IMAGE_LO);
+    if (!g_pristine)
+        return IMAGE_ERROR;
+    memcpy(g_pristine, requested, IMAGE_HI - IMAGE_LO);
     g_xbox_mem_offset = 0;
-    return 1;
+    FlushInstructionCache(GetCurrentProcess(), requested, IMAGE_HI - IMAGE_LO);
+    return 0;
 }
 
 /* Call the title's own code. pushad/popad around it because a function that
@@ -654,7 +643,7 @@ static int skipped(uint32_t va) {
 }
 
 int main(int argc, char **argv) {
-    int i, v, shown;
+    int i, v, shown, status;
     const char *path = argc > 1 ? argv[1] : XBE_PATH;
     if (argc > 2) {
         const char *s = argv[2];
@@ -663,7 +652,8 @@ int main(int argc, char **argv) {
             while (*s == ',') s++;
         }
     }
-    if (!map_image(path)) return 2;
+    status = map_image(path);
+    if (status) return status;
     /* Deterministic, and not all zero: a function that reads it should see
        something a bug could get wrong. A zero word every 64 bytes, though:
        i * 7 + 1 never has two zero bytes in a row, so a wide-string routine
@@ -686,7 +676,7 @@ int main(int argc, char **argv) {
     }
     printf("@NL@%d function vectors from the title, %d mismatches@NL@",
            g_total, g_fail);
-    return g_fail != 0;
+    return g_fail != 0 || g_total == 0;
 }''')
     return "\n".join(out).replace("@NL@", chr(92) + "n")
 

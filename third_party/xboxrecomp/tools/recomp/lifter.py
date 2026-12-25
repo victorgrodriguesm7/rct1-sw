@@ -1440,6 +1440,105 @@ def detect_setjmp_helpers(func_db, xbe_data, verbose=False):
     return found.get("setjmp"), found.get("longjmp")
 
 
+def _is_abs_mem32(op):
+    """True when op is a 32-bit direct absolute memory operand `[disp32]`."""
+    return (op.type == "mem"
+            and op.mem_size == 4
+            and not getattr(op, "mem_seg", None)
+            and not op.mem_base
+            and not op.mem_index
+            and op.mem_disp is not None)
+
+
+def detect_esp_unwind_slots(func_db, xbe_data, verbose=False):
+    """Detect global saved-ESP slots used for cross-function non-local unwinds.
+
+    Hand-written assembly (e.g. MASM) often saves `esp` into a global slot at a
+    top-level entry (`mov dword ptr [slot], esp`, opcode `89 25 <slot>`) and
+    later restores it from a deeply nested callee (`mov esp, dword ptr [slot]`,
+    opcode `8B 25 <slot>`) followed by a `jmp` back into the saving function or
+    `pop ebp; ret`. Because recompiled functions are native C frames, restoring
+    guest `esp` alone leaves abandoned C frames on the host stack.
+
+    Returns `{slot_va: {"save_funcs": frozenset, "targets": frozenset}}`.
+    """
+    from .config import va_to_file_offset
+    from .disasm import Disassembler
+
+    if not xbe_data:
+        return {}
+
+    candidates = []
+    for addr in sorted(func_db):
+        info = func_db[addr]
+        end = info.get("end")
+        if isinstance(end, str):
+            try:
+                end = int(end, 16)
+            except ValueError:
+                continue
+        size = (end - addr) if isinstance(end, int) else 0
+        if size <= 0:
+            continue
+        offset = va_to_file_offset(addr)
+        if offset is None or offset + size > len(xbe_data):
+            continue
+        chunk = xbe_data[offset:offset + size]
+        if b"\x89\x25" in chunk or b"\x8b\x25" in chunk:
+            candidates.append((addr, end, chunk))
+
+    if not candidates:
+        return {}
+
+    dis = Disassembler()
+    saves = {}
+    restores = {}
+    targets = {}
+
+    for addr, end, chunk in candidates:
+        insns = dis.disassemble_function(chunk, addr, end)
+        pending_slot = None
+        for insn in insns:
+            if insn.mnemonic == "mov" and len(insn.operands) == 2:
+                dst, src = insn.operands
+                if (_is_abs_mem32(dst) and src.type == "reg"
+                        and src.reg == "esp"):
+                    slot = dst.mem_disp & 0xFFFFFFFF
+                    saves.setdefault(slot, set()).add(addr)
+                    pending_slot = None
+                    continue
+                if (dst.type == "reg" and dst.reg == "esp"
+                        and _is_abs_mem32(src)):
+                    slot = src.mem_disp & 0xFFFFFFFF
+                    restores.setdefault(slot, set()).add(addr)
+                    pending_slot = slot
+                    continue
+            if pending_slot is not None:
+                if insn.mnemonic == "jmp" and insn.jump_target:
+                    targets.setdefault(pending_slot, set()).add(insn.jump_target)
+                    pending_slot = None
+                elif insn.mnemonic in ("ret", "retn", "call") or insn.mnemonic.startswith("j"):
+                    pending_slot = None
+
+    result = {}
+    for slot, save_funcs in saves.items():
+        restore_funcs = restores.get(slot, set())
+        if restore_funcs - save_funcs:
+            result[slot] = {
+                "save_funcs": frozenset(save_funcs),
+                "targets": frozenset(targets.get(slot, set())),
+            }
+
+    if verbose and result:
+        import sys
+        desc = ", ".join(
+            f"0x{s:08X} (saves={len(v['save_funcs'])}, targets={len(v['targets'])})"
+            for s, v in sorted(result.items()))
+        print(f"  Saved-ESP unwind slots: {desc}", file=sys.stderr)
+
+    return result
+
+
 def normalise_zero_test(mnemonic, ops):
     """`test X, X` is `cmp X, 0`, and saying so keeps a branch alive.
 
@@ -1529,6 +1628,10 @@ class Lifter:
             {seh_epilog} if seh_epilog is not None else set())
         self.SETJMP_FN = setjmp_fn
         self.LONGJMP_FN = longjmp_fn
+        self.esp_unwind_slots = {}
+        self.func_block_addrs = set()
+        self._active_esp_save_slots = []
+        self._pending_esp_unwind = None
         self.jump_table_targets = {}
         # call-site VA -> targets the title was measured reaching from it
         # (tools/recomp/output/icall_sites.json). A site whose whole recorded
@@ -2126,6 +2229,36 @@ class Lifter:
             # dead, so the exception unwound past every handler and off the top
             # of the stack.
             out.append("g_seh_ebp = ebp;")
+        # Global saved-ESP unwind save/restore:
+        #   save:    mov [slot_va], esp   -> arm native setjmp in this frame
+        #   restore: mov esp, [slot_va]   -> mark pending unwind for next jmp/ret
+        if (self.esp_unwind_slots and _is_abs_mem32(ops[0])
+                and ops[1].type == "reg" and ops[1].reg == "esp"):
+            slot = ops[0].mem_disp & 0xFFFFFFFF
+            info = self.esp_unwind_slots.get(slot)
+            if info is not None and self.func_start in info["save_funcs"]:
+                if slot not in self._active_esp_save_slots:
+                    self._active_esp_save_slots.append(slot)
+                cases = []
+                for t in sorted(info["targets"]):
+                    if t in self.func_block_addrs:
+                        cases.append(f"if (_ut == 0x{t:08X}u) goto loc_{t:08X};")
+                case_str = (" " + " ".join(cases)) if cases else ""
+                out.append(
+                    f"{{ if (setjmp(*recomp_esp_save_slot(0x{slot:08X}u))) {{"
+                    f" uint32_t _ut = recomp_esp_unwind_target();"
+                    f" ebp = g_ebp;"
+                    f" if (_ut == 0u) {{ recomp_esp_disarm(0x{slot:08X}u); return; }}"
+                    f"{case_str}"
+                    f" recomp_esp_disarm(0x{slot:08X}u); RECOMP_ITAIL(_ut); return;"
+                    f" }} }} /* esp unwind save 0x{slot:08X} */"
+                )
+        elif (self.esp_unwind_slots and ops[0].type == "reg"
+              and ops[0].reg == "esp" and _is_abs_mem32(ops[1])):
+            slot = ops[1].mem_disp & 0xFFFFFFFF
+            info = self.esp_unwind_slots.get(slot)
+            if info is not None and self.func_start not in info["save_funcs"]:
+                self._pending_esp_unwind = slot
         return out
 
     def _lift_movzx(self, insn, ops):
@@ -2806,6 +2939,9 @@ class Lifter:
             if insn.call_target in self.SEH_HELPERS:
                 lines.insert(0, "g_seh_ebp = ebp; /* publish frame to SEH helper */")
                 lines.append("ebp = g_seh_ebp; /* read back frame from SEH helper */")
+            elif (self.publishes_ebp
+                  and insn.call_target not in (self.SETJMP_FN, self.LONGJMP_FN)):
+                lines.append("ebp = g_ebp; /* read back ebp (MASM callees may return/clobber ebp) */")
             return lines
         elif len(ops) >= 1:
             target = _fmt_operand_read(ops[0])
@@ -2819,6 +2955,7 @@ class Lifter:
             # low and dispatches through the wrong slot.
             site = insn.address
             publish = "g_ebp = ebp; g_seh_ebp = ebp; " if self.publishes_ebp else ""
+            reload_ebp = " ebp = g_ebp;" if self.publishes_ebp else ""
             head = (publish + f"{{ uint32_t _icall_target = {target}; "
                     f"PUSH32(esp, 0x{ret_va:08X}u); ")
             fallback = (f"{safe_at_macro}(_icall_target, _icall_esp, "
@@ -2832,9 +2969,9 @@ class Lifter:
                     f"RECOMP_ABI_CALL(0x{t:08X}u, {self._call_target_name(t)}); }}"
                     for t in sorted(set(guards)))
                 return [head + arms + " else { RECOMP_ICALL_GUARD_MISS(); "
-                        + fallback + " }"
+                        + fallback + " }" + reload_ebp
                         + f" /* indirect call, guarded {len(set(guards))} */"]
-            return [head + fallback + " /* indirect call */"]
+            return [head + fallback + reload_ebp + " /* indirect call */"]
         return ["/* call: no target */"]
 
     def _lift_ret(self, insn, ops):
@@ -2868,10 +3005,21 @@ class Lifter:
             prefix = (f'if (g_force_return) eax = '
                       f'0x{self.force_return_value:X}U; ') + prefix
 
+        unwind_prefix = ""
+        if self._pending_esp_unwind is not None:
+            slot = self._pending_esp_unwind
+            self._pending_esp_unwind = None
+            unwind_prefix = f"recomp_esp_unwind(0x{slot:08X}u, 0u); "
+        elif self._active_esp_save_slots:
+            unwind_prefix = "".join(
+                f"recomp_esp_disarm(0x{s:08X}u); "
+                for s in self._active_esp_save_slots
+            )
+
         if len(ops) >= 1 and ops[0].type == "imm":
             n = ops[0].imm
-            return [f"{prefix}esp += {4 + n}; return; /* ret {n} */"]
-        return [f"{prefix}esp += 4; return; /* ret */"]
+            return [f"{prefix}esp += {4 + n}; {unwind_prefix}return; /* ret {n} */"]
+        return [f"{prefix}esp += 4; {unwind_prefix}return; /* ret */"]
 
     def _forced_tail(self, tail):
         """Apply --force-return to a tail jump.
@@ -3040,8 +3188,19 @@ class Lifter:
                         ]
                     return [self._forced_tail(tail)]
                 name = self._call_target_name(insn.jump_target)
-                tail = (f"g_seh_ebp = ebp; {name}(); return; "
-                        f"/* tail jmp 0x{insn.jump_target:08X} */")
+                if self._pending_esp_unwind is not None:
+                    slot = self._pending_esp_unwind
+                    self._pending_esp_unwind = None
+                    tail = (
+                        f"g_ebp = ebp; g_seh_ebp = ebp; "
+                        f"if (!recomp_esp_unwind(0x{slot:08X}u, 0x{insn.jump_target:08X}u)) "
+                        f"{{ {name}(); }} return; "
+                        f"/* unwind tail jmp 0x{insn.jump_target:08X} */"
+                    )
+                else:
+                    ebp_pub = "g_ebp = ebp; " if self.publishes_ebp else ""
+                    tail = (f"{ebp_pub}g_seh_ebp = ebp; {name}(); return; "
+                            f"/* tail jmp 0x{insn.jump_target:08X} */")
                 if self.trace_exit_name:
                     # Tag the exit so a trace says which one was taken. A
                     # function whose paths all look individually balanced can
@@ -4438,6 +4597,7 @@ def lift_basic_block(lifter, bb, flag_state=None):
     i = 0
 
     # Track the last instruction that set flags
+    lifter._pending_esp_unwind = None
     if flag_state:
         last_flag_setter, last_flag_ops = flag_state
     else:
