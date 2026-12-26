@@ -5,8 +5,10 @@
  * Primary XBE: rct_american.xbe (base 0x00010000, retail entry 0x001910C2)
  */
 
+#if defined(_WIN32)
 #include <windows.h>
 #include <dbghelp.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,16 +20,45 @@
 #include <ohci.h>
 #include <usb_gamepad.h>
 #include "platform/vk_nv2a.h"
+#include "platform/gles2_nv2a.h"
 #include "platform/enhancements.h"
 #include "platform/enhancements_test.h"
+#include "platform/nx_profile.h"
 #include "platform/switch_labels.h"
+#include "platform/switch_nx.h"
 #include "platform/touch_cursor.h"
+#if defined(_WIN32)
 #include "verify.h"
+#endif
 
 #define RCT1_ENTRY_VA   0x001910C2u
+#if defined(__SWITCH__)
+#define RCT1_XBE_PATH   RCT1SW_NX_XBE_PATH
+#define RCT1_GAME_DIR   RCT1SW_NX_ROOT_DIR
+#define RCT1_SAVE_DIR   RCT1SW_NX_SAVE_DIR
+#else
 #define RCT1_XBE_PATH   "work\\Rollercoaster Tycoon\\rct_american.xbe"
 #define RCT1_GAME_DIR   "work\\Rollercoaster Tycoon"
 #define RCT1_SAVE_DIR   "work\\partitions"
+#endif
+
+static void rct1_setenv(const char *k, const char *v)
+{
+#if defined(_WIN32)
+    _putenv_s(k, v);
+#else
+    setenv(k, v, 1);
+#endif
+}
+
+static bool rct1_has_env(const char *k)
+{
+#if defined(_WIN32)
+    return GetEnvironmentVariableA(k, NULL, 0) != 0;
+#else
+    return getenv(k) != NULL;
+#endif
+}
 
 /* Global guest CPU state defined in xbox_memory_layout.c */
 extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
@@ -77,6 +108,7 @@ static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
     return TRUE;
 }
 
+#if defined(_WIN32)
 static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 {
     if (ep->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
@@ -95,6 +127,25 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
+
+#if !defined(_WIN32)
+extern int xbox_HostWindowMain(int (*guest_main)(void));
+extern RECOMP_TLS uint32_t g_fs_base;
+static int s_nx_guest_runner(void)
+{
+    /* Pin lifted x86 guest CPU thread to core 0 (NV2A/GLES2 on core 1, APU/audren on core 2). */
+    rct1sw_nx_set_thread_core(0);
+    /* xbox_HostWindowMain spawns a fresh pthread for the guest; initialize
+     * per-thread guest stack and TIB base on this thread before entry. */
+    g_esp = XBOX_STACK_TOP;
+    g_fs_base = XBOX_TIB_MAIN;
+    printf("[BOOT] Entering lifted guest entry xbe_entry_point (0x%08X, ESP=0x%08X)\n",
+           RCT1_ENTRY_VA, g_esp);
+    xbe_entry_point();
+    return 0;
+}
+#endif
 
 int main(int argc, char **argv)
 {
@@ -102,6 +153,7 @@ int main(int argc, char **argv)
     const char *game_dir = RCT1_GAME_DIR;
     bool dry_run = false;
     bool test_enhancements = false;
+    bool test_nx_safety = false;
     const char *scenario = NULL;
     bool probe = false;
     const char *renderer = getenv("RCT1SW_RENDERER");
@@ -109,11 +161,15 @@ int main(int argc, char **argv)
     const char *dump_audio = NULL;
     bool vk_validation = getenv("RCT1SW_VK_VALIDATION") != NULL;
 
+    rct1sw_nx_init();
+
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--dry-run") == 0) {
             dry_run = true;
         } else if (strcmp(argv[i], "--test-enhancements") == 0) {
             test_enhancements = true;
+        } else if (strcmp(argv[i], "--test-nx-safety") == 0) {
+            test_nx_safety = true;
         } else if (strcmp(argv[i], "--xbe") == 0 && i + 1 < argc) {
             xbe_path = argv[++i];
         } else if (strcmp(argv[i], "--game-dir") == 0 && i + 1 < argc) {
@@ -130,9 +186,10 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--vk-validation") == 0) {
             vk_validation = true;
         } else {
-            fprintf(stderr, "Usage: rct1sw [--dry-run | --verify ID | --probe ID] "
-                    "[--renderer vulkan|cpu] [--dump-frames DIR] [--dump-audio WAV] [--vk-validation] "
+            fprintf(stderr, "Usage: rct1sw [--dry-run | --test-enhancements | --test-nx-safety | --verify ID | --probe ID] "
+                    "[--renderer vulkan|gles2|cpu] [--dump-frames DIR] [--dump-audio WAV] [--vk-validation] "
                     "[--xbe FILE --game-dir DIR]\n");
+            rct1sw_nx_shutdown();
             return 2;
         }
     }
@@ -143,28 +200,46 @@ int main(int argc, char **argv)
     printf("=== rct1-sw (RollerCoaster Tycoon Xbox Static Recomp) ===\n");
     rct1sw_enhancements_init();
     rct1sw_enhancements_log();
+    rct1sw_nx_profile_init();
 
-    if (test_enhancements)
-        return rct1sw_run_enhancement_self_tests(xbe_path, game_dir);
+    if (test_nx_safety) {
+        int rc = rct1sw_nx_run_safety_self_tests();
+        rct1sw_nx_shutdown();
+        return rc;
+    }
 
+    if (test_enhancements) {
+        int rc = rct1sw_run_enhancement_self_tests(xbe_path, game_dir);
+        rct1sw_nx_shutdown();
+        return rc;
+    }
+
+#if defined(_WIN32)
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);
     AddVectoredExceptionHandler(1, veh_handler);
+#endif
 
     if (dry_run) {
         if (!recomp_dispatch_init()) {
             fprintf(stderr, "[BOOT] recomp_dispatch_init failed\n");
+            rct1sw_nx_shutdown();
             return 1;
         }
         printf("[BOOT] dry-run OK (entry=0x%08X, dispatch initialized)\n", RCT1_ENTRY_VA);
+        rct1sw_nx_shutdown();
         return 0;
     }
 
+    rct1sw_nx_loading_status("Loading rct_american.xbe...");
     void *xbe_data = NULL;
     size_t xbe_size = 0;
-    if (!load_xbe(xbe_path, &xbe_data, &xbe_size))
+    if (!load_xbe(xbe_path, &xbe_data, &xbe_size)) {
+        rct1sw_nx_shutdown();
         return 1;
+    }
 
+#if defined(_WIN32)
     if (scenario) {
         if (dump_frames)
             verify_set_dump_frames_dir(dump_frames);
@@ -175,75 +250,90 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+#else
+    (void)probe;
+    (void)dump_audio;
+#endif
     bool interactive = (scenario == NULL);
     bool want_pb = interactive || (dump_frames != NULL) || (renderer != NULL);
     bool want_vulkan = false;
+    bool want_gles2 = false;
     if (renderer) {
         if (strcmp(renderer, "vulkan") == 0) {
             want_vulkan = true;
+        } else if (strcmp(renderer, "gles2") == 0) {
+            want_gles2 = true;
         } else if (strcmp(renderer, "cpu") != 0) {
-            fprintf(stderr, "[BOOT] Unknown renderer '%s' (expected vulkan or cpu)\n", renderer);
+            fprintf(stderr, "[BOOT] Unknown renderer '%s' (expected vulkan, gles2, or cpu)\n", renderer);
             free(xbe_data);
+            rct1sw_nx_profile_shutdown();
+            rct1sw_nx_shutdown();
             return 2;
         }
     } else if (interactive) {
+#if defined(__SWITCH__)
+        want_gles2 = true; /* Default to hardware Tegra X1 GLES2 backend on Switch */
+#else
         want_vulkan = true;
+#endif
     }
 
     /* These toolkit options must be set before the memory and IRQ threads start. */
-    _putenv_s("RECOMP_XBE_STACK", "1");
-    _putenv_s("RECOMP_HEAP_RECLAIM", "1");
+    rct1_setenv("RECOMP_XBE_STACK", "1");
+    rct1_setenv("RECOMP_HEAP_RECLAIM", "1");
     /* OHCI's physical addresses must distinguish the image from DMA blocks. */
-    _putenv_s("RECOMP_CONTIG_AVOID_IMAGE", "1");
-    _putenv_s("RECOMP_TITLE_KEVENTS", "1");
-    _putenv_s("RECOMP_RETAIL_HANDLES", "1");
-    _putenv_s("RECOMP_RETAIL_VM", "1");
-    _putenv_s("RECOMP_RETAIL_CONTIG", "1");
-    if (scenario && !GetEnvironmentVariableA("RECOMP_RETAIL_LAUNCH_STACK", NULL, 0))
-        _putenv_s("RECOMP_RETAIL_LAUNCH_STACK", "1");
+    rct1_setenv("RECOMP_CONTIG_AVOID_IMAGE", "1");
+    rct1_setenv("RECOMP_TITLE_KEVENTS", "1");
+    rct1_setenv("RECOMP_RETAIL_HANDLES", "1");
+    rct1_setenv("RECOMP_RETAIL_VM", "1");
+    rct1_setenv("RECOMP_RETAIL_CONTIG", "1");
+    if (scenario && !rct1_has_env("RECOMP_RETAIL_LAUNCH_STACK"))
+        rct1_setenv("RECOMP_RETAIL_LAUNCH_STACK", "1");
     /* Verification hashes the guest's critical-section headers and lock state. */
-    if (scenario && !GetEnvironmentVariableA("RECOMP_CS_MODE", NULL, 0))
-        _putenv_s("RECOMP_CS_MODE", "guest");
-    _putenv_s("RECOMP_DISPATCH_GATE", "1");
-    _putenv_s("RECOMP_VBLANK", "paced");
+    if (scenario && !rct1_has_env("RECOMP_CS_MODE"))
+        rct1_setenv("RECOMP_CS_MODE", "guest");
+    rct1_setenv("RECOMP_DISPATCH_GATE", "1");
+    rct1_setenv("RECOMP_VBLANK", "paced");
     if (interactive) {
         const Rct1swEnhancements *enh = rct1sw_enhancements_get();
-        _putenv_s("RECOMP_PB_EXEC", "1");
-        if (!GetEnvironmentVariableA("RECOMP_FB_WINDOW", NULL, 0))
-            _putenv_s("RECOMP_FB_WINDOW", "1");
-        if (!GetEnvironmentVariableA("RECOMP_D3D_PRESENT", NULL, 0))
-            _putenv_s("RECOMP_D3D_PRESENT", "1");
+        rct1_setenv("RECOMP_PB_EXEC", "1");
+        if (!rct1_has_env("RECOMP_FB_WINDOW"))
+            rct1_setenv("RECOMP_FB_WINDOW", "1");
+        if (!rct1_has_env("RECOMP_D3D_PRESENT"))
+            rct1_setenv("RECOMP_D3D_PRESENT", "1");
         if (enh->widescreen_mode != RCT1SW_WS_OFF) {
             uint32_t ww = 640u, wh = 480u;
             rct1sw_widescreen_target_size(&ww, &wh);
             xbox_FramebufferWindowSetPreferredSize(ww, wh);
         }
         if ((enh->uncapped_fps || enh->fast_forward > 1) &&
-            !GetEnvironmentVariableA("RECOMP_PRESENT_VSYNC", NULL, 0)) {
-            _putenv_s("RECOMP_PRESENT_VSYNC", "0");
+            !rct1_has_env("RECOMP_PRESENT_VSYNC")) {
+            rct1_setenv("RECOMP_PRESENT_VSYNC", "0");
         }
         if (enh->fast_forward > 1)
             xbox_SetTickClockScale((uint32_t)enh->fast_forward);
-        _putenv_s("RECOMP_USB", "1");
-        _putenv_s("RECOMP_KEYBOARD", "1");
+        rct1_setenv("RECOMP_USB", "1");
+        rct1_setenv("RECOMP_KEYBOARD", "1");
         usb_gamepad_set_original_model(1);
     } else {
         if (want_pb)
-            _putenv_s("RECOMP_PB_EXEC", "1");
+            rct1_setenv("RECOMP_PB_EXEC", "1");
         if (!probe || strcmp(scenario, "boot_to_title") != 0) {
-            _putenv_s("RECOMP_USB", "1");
+            rct1_setenv("RECOMP_USB", "1");
             usb_gamepad_set_original_model(1);
         }
     }
-    _putenv_s("RECOMP_AC97_READY", "1");
-    if (!interactive && !GetEnvironmentVariableA("RECOMP_MUTE", NULL, 0))
-        _putenv_s("RECOMP_MUTE", "1");
-    if (!GetEnvironmentVariableA("RECOMP_SAVE_DIR", NULL, 0))
-        _putenv_s("RECOMP_SAVE_DIR", "");
+    rct1_setenv("RECOMP_AC97_READY", "1");
+    if (!interactive && !rct1_has_env("RECOMP_MUTE"))
+        rct1_setenv("RECOMP_MUTE", "1");
+    if (!rct1_has_env("RECOMP_SAVE_DIR"))
+        rct1_setenv("RECOMP_SAVE_DIR", "");
 
+    rct1sw_nx_loading_status("Mapping 64 MB Xbox guest RAM...");
     if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
         fprintf(stderr, "[BOOT] xbox_MemoryLayoutInit failed\n");
         free(xbe_data);
+        rct1sw_nx_shutdown();
         return 1;
     }
     g_xbox_mem_offset = xbox_GetMemoryOffset();
@@ -256,13 +346,19 @@ int main(int argc, char **argv)
 
     if (dump_frames)
         nv2a_pb_enable_frame_capture(1);
-    if (want_vulkan) {
-        _putenv_s("RECOMP_STRIP_ALT_WINDING", "1");
+    if (want_gles2) {
+        rct1_setenv("RECOMP_STRIP_ALT_WINDING", "1");
+        if (!gles2_nv2a_init()) {
+            fprintf(stderr, "[BOOT] GLES2 unavailable; falling back to CPU presenter\n");
+        }
+    } else if (want_vulkan) {
+        rct1_setenv("RECOMP_STRIP_ALT_WINDING", "1");
         if (!vk_nv2a_init(vk_validation ? 1 : 0)) {
             if (!interactive) {
                 fprintf(stderr, "[BOOT] Vulkan renderer requested but failed to initialize\n");
                 xbox_MemoryLayoutShutdown();
                 free(xbe_data);
+                rct1sw_nx_shutdown();
                 return 1;
             }
             fprintf(stderr, "[BOOT] Vulkan unavailable; falling back to CPU presenter\n");
@@ -279,14 +375,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "[BOOT] Cannot register NV2A completion fence\n");
         xbox_MemoryLayoutShutdown();
         free(xbe_data);
+        rct1sw_nx_shutdown();
         return 1;
     }
 
+    rct1sw_nx_loading_status("Initializing MCPX APU & Xbox kernel HLE...");
     g_apu_state = mcpx_apu_init_standalone((uint8_t *)xbox_GetMemoryBase());
     if (!g_apu_state) {
         fprintf(stderr, "[BOOT] APU initialization failed\n");
         xbox_MemoryLayoutShutdown();
         free(xbe_data);
+        rct1sw_nx_shutdown();
         return 1;
     }
     xbox_kernel_init();
@@ -300,17 +399,28 @@ int main(int argc, char **argv)
 
     xbox_WatchdogStart();
 
+    /* Tear down Switch console loading screen right before presentation begins. */
+    rct1sw_nx_loading_end();
+
+#if defined(_WIN32)
     printf("[BOOT] Entering lifted guest entry xbe_entry_point (0x%08X, ESP=0x%08X)\n",
            RCT1_ENTRY_VA, g_esp);
     xbe_entry_point();
+#else
+    xbox_HostWindowMain(s_nx_guest_runner);
+#endif
 
     rct1sw_touch_cursor_shutdown();
     xbox_kernel_shutdown();
+    if (gles2_nv2a_active())
+        gles2_nv2a_shutdown();
     if (vk_nv2a_active())
         vk_nv2a_shutdown();
     if (g_apu_state)
         mcpx_apu_shutdown(g_apu_state);
     xbox_MemoryLayoutShutdown();
     free(xbe_data);
+    rct1sw_nx_profile_shutdown();
+    rct1sw_nx_shutdown();
     return scenario ? 1 : 0; /* Returning before the final checkpoint fails. */
 }

@@ -24,6 +24,11 @@ typedef HMODULE VkLibHandle;
 static VkLibHandle vk_open_lib(void) { return LoadLibraryA("vulkan-1.dll"); }
 static void *vk_sym(VkLibHandle h, const char *n) { return (void *)GetProcAddress(h, n); }
 static void vk_close_lib(VkLibHandle h) { if (h) FreeLibrary(h); }
+#elif defined(__SWITCH__)
+typedef void *VkLibHandle;
+static VkLibHandle vk_open_lib(void) { return NULL; }
+static void *vk_sym(VkLibHandle h, const char *n) { (void)h; (void)n; return NULL; }
+static void vk_close_lib(VkLibHandle h) { (void)h; }
 #else
 #include <dlfcn.h>
 typedef void *VkLibHandle;

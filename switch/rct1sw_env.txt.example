@@ -1,0 +1,29 @@
+# rct1-sw Nintendo Switch runtime configuration
+# Copy to: sdmc:/switch/rct1sw/rct1sw_env.txt
+#
+# All enhancement flags default to OFF (bit-exact to original Xbox).
+# Uncomment any line to enable.
+
+# Widescreen 16:9 presentation (720p = handheld, 1080p = docked, off = 4:3)
+#RCT1SW_WIDESCREEN=720p
+
+# Switch button wording (+/-/A/B/X/Y and neutral storage wording)
+#RCT1SW_SWITCH_LABELS=1
+
+# Clean-room Joy-Con Grip tutorial preview (presentation-only)
+#RCT1SW_JOYCON_PREVIEW=1
+
+# Handheld touchscreen cursor -> virtual stick + tap A / two-finger B
+#RCT1SW_TOUCH_CURSOR=1
+
+# Fast-forward simulation speed (2, 3, or 4; exact tick rate scaling)
+#RCT1SW_FAST_FORWARD=1
+
+# Uncapped presentation frame pacing (0 = VSync on, 1 = uncapped)
+#RCT1SW_UNCAPPED_FPS=0
+
+# Renderer selection (gles2 = hardware Tegra X1 GPU [default on Switch], cpu = software fallback)
+#RCT1SW_RENDERER=gles2
+
+# Console 1 kHz sampling profiler -> sdmc:/switch/rct1sw/prof.bin + rct1sw.log summary (M7)
+#RECOMP_NX_PROFILE=1
