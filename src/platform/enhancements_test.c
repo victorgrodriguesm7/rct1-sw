@@ -103,8 +103,29 @@ static int test_joycon_preview(const char *game_dir)
         }
     }
 
+    /* Verify clean-room virtual keyboard button icon patch (1024x512) */
+    uint32_t *kbuf = (uint32_t *)malloc((size_t)RCT1SW_KEYB_TEX0_WIDTH * RCT1SW_KEYB_TEX0_HEIGHT * 4u);
+    CHECK(kbuf != NULL, "alloc 1024x512 keyboard test buffer");
+    for (size_t i = 0; i < (size_t)RCT1SW_KEYB_TEX0_WIDTH * RCT1SW_KEYB_TEX0_HEIGHT; ++i)
+        kbuf[i] = 0xC3000000u;
+    rct1sw_joycon_patch_keyboard_icons(kbuf);
+    CHECK(kbuf[(size_t)360u * 1024u + 250u] == 0xC3000000u, "keyboard background preserved");
+    {
+        static const uint32_t k_cx[6] = { 104u, 424u, 83u, 206u, 326u, 465u };
+        static const uint32_t k_cy[6] = { 355u, 355u, 397u, 397u, 398u, 398u };
+        for (int i = 0; i < 6; ++i) {
+            int lit = 0;
+            for (uint32_t y = k_cy[i] - 8u; y <= k_cy[i] + 8u; ++y)
+                for (uint32_t x = k_cx[i] - 8u; x <= k_cx[i] + 8u; ++x)
+                    if (((kbuf[(size_t)y * 1024u + x] >> 16) & 0xFFu) > 200u)
+                        ++lit;
+            CHECK(lit > 10, "keyboard Switch button icon has crisp white glyph");
+        }
+    }
+    free(kbuf);
+
     free(buf);
-    printf("[ENH-TEST] joycon_preview: PASS (inside=%u outside=%u blue=%u red=%u xpr_match=%d)\n",
+    printf("[ENH-TEST] joycon_preview: PASS (inside=%u outside=%u blue=%u red=%u xpr_match=%d keyb_icons=6)\n",
            opaque_inside, opaque_outside, blue_px, red_px, matched_disk);
     return 0;
 }
@@ -132,7 +153,19 @@ static int test_touch_cursor(void)
     rct1sw_touch_cursor_apply_report(rep, 322.0f, 239.0f);
     CHECK(rep[4] == 255u && rep[5] == 0u, "touch primary tap asserts A");
 
+    /* Quick tap far from cursor: release before arrival still steers and pulses A on arrival */
+    rct1sw_touch_cursor_shutdown();
+    memset(rep, 0, sizeof(rep));
+    rct1sw_touch_cursor_feed_guest(400.0f, 300.0f, 1, 1, 0);
+    rct1sw_touch_cursor_release();
+    rct1sw_touch_cursor_apply_report(rep, 200.0f, 300.0f);
+    CHECK(rep[4] == 0u && rep[12] != 0u, "quick tap steers while travelling");
+    memset(rep, 0, sizeof(rep));
+    rct1sw_touch_cursor_apply_report(rep, 396.0f, 302.0f);
+    CHECK(rep[4] == 255u, "quick tap pulses A upon reaching target");
+
     /* Secondary click asserts B (report[5]=255) */
+    rct1sw_touch_cursor_shutdown();
     memset(rep, 0, sizeof(rep));
     rct1sw_touch_cursor_feed_guest(320.0f, 240.0f, 1, 0, 1);
     rct1sw_touch_cursor_apply_report(rep, 320.0f, 240.0f);

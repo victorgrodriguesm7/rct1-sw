@@ -283,6 +283,12 @@ void xbox_InputInit(void)
     /* Keep the default SIGINT/SIGTERM: SDL would turn them into an SDL_QUIT
      * that nothing reads without a window, and Ctrl-C would stop working. */
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+#if defined(__SWITCH__)
+    /* Map Switch face buttons by printed label (A=Confirm, B=Cancel, X=Top,
+     * Y=Left) rather than Xbox physical position so Switch A/B/X/Y match
+     * on-screen prompts, virtual keyboard icons, and Joy-Con tutorial. */
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
+#endif
     if (!SDL_WasInit(SDL_INIT_GAMECONTROLLER))
         SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_LockJoysticks();
@@ -319,6 +325,20 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
     if (SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_RIGHTSTICK)) btn |= XBOX_GAMEPAD_RIGHT_THUMB;
     pState->Gamepad.wButtons = btn;
 
+#if defined(__SWITCH__)
+    /* devkitPro switch-sdl2 maps Switch Controller by Xbox physical position
+     * (a:b1, b:b0, x:b3, y:b2) regardless of USE_BUTTON_LABELS. Swap A<->B
+     * and X<->Y here so physical Switch A (right) = Confirm, B (bottom) =
+     * Cancel, X (top) = X, Y (left) = Y, matching Switch prompts & icons. */
+    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_A] =
+        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_B) ? 255 : 0;
+    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_B] =
+        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_A) ? 255 : 0;
+    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_X] =
+        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_Y) ? 255 : 0;
+    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_Y] =
+        SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_X) ? 255 : 0;
+#else
     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_A] =
         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_A) ? 255 : 0;
     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_B] =
@@ -327,6 +347,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_X) ? 255 : 0;
     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_Y] =
         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_Y) ? 255 : 0;
+#endif
     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] =
         SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_LEFTSHOULDER) ? 255 : 0;
     pState->Gamepad.bAnalogButtons[XBOX_BUTTON_WHITE] =

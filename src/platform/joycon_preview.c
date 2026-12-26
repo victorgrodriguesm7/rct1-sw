@@ -202,7 +202,190 @@ uint32_t rct1sw_joycon_candidate_bytes(uint32_t width, uint32_t height, uint32_t
         return 128u;
     if (width == 32u && height == 32u && color_fmt == 0x0Cu)
         return 512u;
+    if (width == RCT1SW_KEYB_TEX0_WIDTH && height == RCT1SW_KEYB_TEX0_HEIGHT &&
+        color_fmt == RCT1SW_KEYB_TEX0_COLOR)
+        return RCT1SW_KEYB_TEX0_BYTES;
     return 0u;
+}
+
+/* ---- Clean-room Switch keyboard button icons (keybTextures.xpr tex[0]) ---- */
+
+static float sdf_segment(float px, float py, float ax, float ay, float bx, float by)
+{
+    float pax = px - ax, pay = py - ay;
+    float bax = bx - ax, bay = by - ay;
+    float denom = bax * bax + bay * bay;
+    float h = denom > 1e-6f ? (pax * bax + pay * bay) / denom : 0.0f;
+    if (h < 0.0f) h = 0.0f;
+    if (h > 1.0f) h = 1.0f;
+    float dx = pax - bax * h;
+    float dy = pay - bay * h;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+static void draw_stroke_dim(uint32_t *buf, uint32_t w, uint32_t h,
+                            float ax, float ay, float bx, float by,
+                            float radius, uint32_t rgb)
+{
+    float minx = (ax < bx ? ax : bx) - radius - 2.0f;
+    float maxx = (ax > bx ? ax : bx) + radius + 2.0f;
+    float miny = (ay < by ? ay : by) - radius - 2.0f;
+    float maxy = (ay > by ? ay : by) + radius + 2.0f;
+    for (int y = (int)floorf(miny); y <= (int)ceilf(maxy); ++y) {
+        for (int x = (int)floorf(minx); x <= (int)ceilf(maxx); ++x) {
+            float d = sdf_segment((float)x + 0.5f, (float)y + 0.5f, ax, ay, bx, by) - radius;
+            if (d > 1.0f) continue;
+            float cov = 0.5f - d;
+            if (cov > 1.0f) cov = 1.0f;
+            if (cov > 0.0f)
+                put_px_dim(buf, w, h, x, y, with_alpha(rgb, cov));
+        }
+    }
+}
+
+static void fill_circle_dim(uint32_t *buf, uint32_t w, uint32_t h,
+                            float cx, float cy, float r,
+                            uint32_t fill_rgb, uint32_t border_rgb, float border_w)
+{
+    int ix0 = (int)floorf(cx - r - 2.0f), iy0 = (int)floorf(cy - r - 2.0f);
+    int ix1 = (int)ceilf(cx + r + 2.0f),  iy1 = (int)ceilf(cy + r + 2.0f);
+    for (int y = iy0; y <= iy1; ++y) {
+        for (int x = ix0; x <= ix1; ++x) {
+            float dx = (float)x + 0.5f - cx;
+            float dy = (float)y + 0.5f - cy;
+            float d = sqrtf(dx * dx + dy * dy) - r;
+            if (d > 1.0f) continue;
+            float cov = 0.5f - d;
+            if (cov > 1.0f) cov = 1.0f;
+            if (cov <= 0.0f) continue;
+            float shade = 1.06f - 0.14f * ((dy + r) / (2.0f * r + 0.001f));
+            uint32_t col = (d > -border_w) ? border_rgb : shade_rgb(fill_rgb, shade);
+            put_px_dim(buf, w, h, x, y, with_alpha(col, cov));
+        }
+    }
+}
+
+static void fill_rbox_dim(uint32_t *buf, uint32_t w, uint32_t h,
+                          float x0, float y0, float x1, float y1,
+                          float radius, uint32_t fill_rgb, uint32_t border_rgb, float border_w)
+{
+    float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
+    float hx = 0.5f * (x1 - x0), hy = 0.5f * (y1 - y0);
+    int ix0 = (int)floorf(x0 - 2.0f), iy0 = (int)floorf(y0 - 2.0f);
+    int ix1 = (int)ceilf(x1 + 2.0f),  iy1 = (int)ceilf(y1 + 2.0f);
+    for (int y = iy0; y <= iy1; ++y) {
+        for (int x = ix0; x <= ix1; ++x) {
+            float d = sdf_rbox((float)x + 0.5f, (float)y + 0.5f, cx, cy, hx, hy, radius);
+            if (d > 1.0f) continue;
+            float cov = 0.5f - d;
+            if (cov > 1.0f) cov = 1.0f;
+            if (cov <= 0.0f) continue;
+            float shade = 1.08f - 0.16f * (((float)y - y0) / (y1 - y0 + 0.001f));
+            uint32_t col = (d > -border_w) ? border_rgb : shade_rgb(fill_rgb, shade);
+            put_px_dim(buf, w, h, x, y, with_alpha(col, cov));
+        }
+    }
+}
+
+static void draw_switch_glyph(uint32_t *buf, uint32_t w, uint32_t h,
+                              float cx, float cy, float s, char ch, uint32_t rgb)
+{
+    float r = s * 0.16f;
+    if (r < 1.0f) r = 1.0f;
+    switch (ch) {
+    case 'A':
+        draw_stroke_dim(buf, w, h, cx, cy - s, cx - s * 0.72f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx, cy - s, cx + s * 0.72f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.45f, cy + s * 0.25f, cx + s * 0.45f, cy + s * 0.25f, r, rgb);
+        break;
+    case 'B':
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy - s, cx - s * 0.55f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy - s, cx + s * 0.28f, cy - s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.28f, cy - s, cx + s * 0.52f, cy - s * 0.55f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.52f, cy - s * 0.55f, cx + s * 0.25f, cy - s * 0.05f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy - s * 0.05f, cx + s * 0.30f, cy - s * 0.05f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.30f, cy - s * 0.05f, cx + s * 0.58f, cy + s * 0.48f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.58f, cy + s * 0.48f, cx + s * 0.30f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy + s, cx + s * 0.30f, cy + s, r, rgb);
+        break;
+    case 'X':
+        draw_stroke_dim(buf, w, h, cx - s * 0.65f, cy - s, cx + s * 0.65f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.65f, cy - s, cx - s * 0.65f, cy + s, r, rgb);
+        break;
+    case 'Y':
+        draw_stroke_dim(buf, w, h, cx - s * 0.68f, cy - s, cx, cy + s * 0.05f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.68f, cy - s, cx, cy + s * 0.05f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx, cy + s * 0.05f, cx, cy + s, r, rgb);
+        break;
+    case 'L':
+        draw_stroke_dim(buf, w, h, cx - s * 0.45f, cy - s, cx - s * 0.45f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.45f, cy + s, cx + s * 0.55f, cy + s, r, rgb);
+        break;
+    case 'R':
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy - s, cx - s * 0.55f, cy + s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy - s, cx + s * 0.30f, cy - s, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.30f, cy - s, cx + s * 0.55f, cy - s * 0.50f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.55f, cy - s * 0.50f, cx + s * 0.30f, cy + s * 0.02f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx - s * 0.55f, cy + s * 0.02f, cx + s * 0.30f, cy + s * 0.02f, r, rgb);
+        draw_stroke_dim(buf, w, h, cx + s * 0.05f, cy + s * 0.02f, cx + s * 0.58f, cy + s, r, rgb);
+        break;
+    default:
+        break;
+    }
+}
+
+static void erase_keyb_rect(uint32_t *buf, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1, uint32_t bg)
+{
+    for (uint32_t y = y0; y <= y1 && y < RCT1SW_KEYB_TEX0_HEIGHT; ++y) {
+        uint32_t *row = buf + (size_t)y * RCT1SW_KEYB_TEX0_WIDTH;
+        for (uint32_t x = x0; x <= x1 && x < RCT1SW_KEYB_TEX0_WIDTH; ++x)
+            row[x] = bg;
+    }
+}
+
+void rct1sw_joycon_patch_keyboard_icons(uint32_t *out_argb)
+{
+    if (!out_argb)
+        return;
+
+    const uint32_t w = RCT1SW_KEYB_TEX0_WIDTH;
+    const uint32_t h = RCT1SW_KEYB_TEX0_HEIGHT;
+    /* Sample the exact uniform dark overlay background from an empty region. */
+    uint32_t bg = out_argb[(size_t)360u * w + 250u];
+    if (bg == 0u)
+        bg = 0xC3000000u;
+
+    /* Erase the 6 original Xbox ovals (B, A, X, Y, White, Black) */
+    erase_keyb_rect(out_argb,  89u, 336u, 119u, 375u, bg); /* B (Cancel) */
+    erase_keyb_rect(out_argb, 409u, 336u, 439u, 375u, bg); /* A (Select) */
+    erase_keyb_rect(out_argb,  68u, 378u,  98u, 417u, bg); /* X (Caps) */
+    erase_keyb_rect(out_argb, 191u, 378u, 221u, 417u, bg); /* Y (Symbols) */
+    erase_keyb_rect(out_argb, 314u, 384u, 339u, 412u, bg); /* White (Space -> R) */
+    erase_keyb_rect(out_argb, 453u, 384u, 478u, 412u, bg); /* Black (Backspace -> L) */
+
+    /* Nintendo Switch charcoal circular face buttons (B, A, X, Y) */
+    const uint32_t face_fill = 0x2A2E36u;
+    const uint32_t face_rim  = 0xB8C0CCu;
+    const uint32_t glyph_col = 0xF8FAFCu;
+
+    fill_circle_dim(out_argb, w, h, 104.0f, 355.5f, 13.5f, face_fill, face_rim, 1.8f);
+    draw_switch_glyph(out_argb, w, h, 104.0f, 355.5f, 6.2f, 'B', glyph_col);
+
+    fill_circle_dim(out_argb, w, h, 424.0f, 355.5f, 13.5f, face_fill, face_rim, 1.8f);
+    draw_switch_glyph(out_argb, w, h, 424.0f, 355.5f, 6.2f, 'A', glyph_col);
+
+    fill_circle_dim(out_argb, w, h,  83.0f, 397.5f, 13.5f, face_fill, face_rim, 1.8f);
+    draw_switch_glyph(out_argb, w, h,  83.0f, 397.5f, 6.2f, 'X', glyph_col);
+
+    fill_circle_dim(out_argb, w, h, 206.0f, 397.5f, 13.5f, face_fill, face_rim, 1.8f);
+    draw_switch_glyph(out_argb, w, h, 206.0f, 397.5f, 6.2f, 'Y', glyph_col);
+
+    /* Nintendo Switch shoulder bumper pills: R (Space / White) and L (Backspace / Black) */
+    fill_rbox_dim(out_argb, w, h, 311.0f, 386.0f, 342.0f, 410.0f, 7.0f, 0x343A44u, 0xC8D0DCu, 1.6f);
+    draw_switch_glyph(out_argb, w, h, 326.5f, 398.0f, 5.4f, 'R', glyph_col);
+
+    fill_rbox_dim(out_argb, w, h, 450.0f, 386.0f, 481.0f, 410.0f, 7.0f, 0x343A44u, 0xC8D0DCu, 1.6f);
+    draw_switch_glyph(out_argb, w, h, 465.5f, 398.0f, 5.4f, 'L', glyph_col);
 }
 
 int rct1sw_joycon_matches_tutorial_tex(uint32_t width, uint32_t height,
@@ -277,16 +460,20 @@ void rct1sw_joycon_render_preview(uint32_t *out_argb)
 
     /* Right Joy-Con controls — Diamond & R-Stick strictly aligned on x = 150:
      *   '+' button (top inner)
-     *   Face button diamond centered at (150, 65):
-     *     Top (Y): (150, 51), Left (X): (136, 65), Right (B): (163, 65), Bottom (A): (150, 79)
+     *   Switch face button diamond centered at (150, 65):
+     *     Top (X): (150, 51), Left (Y): (136, 65), Right (A): (163, 65), Bottom (B): (150, 79)
      *   Right analog stick at (150, 110)
      *   Home circular button (bottom inner) */
     fill_rbox(out_argb, 130.0f, 45.0f, 138.0f, 49.0f, 1.0f, 0x20242Bu, 0x0E1014u, 0.6f);
     fill_rbox(out_argb, 132.0f, 43.0f, 136.0f, 51.0f, 1.0f, 0x20242Bu, 0x0E1014u, 0.6f);
-    draw_button(out_argb, 150.0f, 51.0f, 5.0f, 0x2E333Cu); /* Top */
-    draw_button(out_argb, 136.0f, 65.0f, 5.0f, 0x2E333Cu); /* Left */
-    draw_button(out_argb, 163.0f, 65.0f, 5.0f, 0x2E333Cu); /* Right */
-    draw_button(out_argb, 150.0f, 79.0f, 5.0f, 0x2E333Cu); /* Bottom */
+    draw_button(out_argb, 150.0f, 51.0f, 5.0f, 0x2E333Cu); /* Switch X (Top) */
+    draw_button(out_argb, 136.0f, 65.0f, 5.0f, 0x2E333Cu); /* Switch Y (Left) */
+    draw_button(out_argb, 163.0f, 65.0f, 5.0f, 0x2E333Cu); /* Switch A (Right) */
+    draw_button(out_argb, 150.0f, 79.0f, 5.0f, 0x2E333Cu); /* Switch B (Bottom) */
+    draw_switch_glyph(out_argb, 256u, 256u, 150.0f, 51.0f, 2.3f, 'X', 0xD8DEE8u);
+    draw_switch_glyph(out_argb, 256u, 256u, 136.0f, 65.0f, 2.3f, 'Y', 0xD8DEE8u);
+    draw_switch_glyph(out_argb, 256u, 256u, 163.0f, 65.0f, 2.3f, 'A', 0xD8DEE8u);
+    draw_switch_glyph(out_argb, 256u, 256u, 150.0f, 79.0f, 2.3f, 'B', 0xD8DEE8u);
     draw_stick(out_argb, 150.0f, 110.0f, 10.5f);
     fill_circle(out_argb, 135.0f, 133.0f, 4.2f, 0x282C34u, 0x7A8290u, 1.2f);
 }
@@ -308,6 +495,19 @@ int rct1sw_joycon_maybe_replace_tex(uint32_t width, uint32_t height,
 
     uint64_t h = rct1sw_fnv1a64(raw_guest_bytes, nbytes);
 
+    /* In-game virtual keyboard base texture (keybTextures.xpr tex[0], 1024x512 SZ_A8R8G8B8):
+     * replace the 6 Xbox button ovals (B, A, X, Y, White, Black) with Switch icons (B, A, X, Y, R, L). */
+    if (width == RCT1SW_KEYB_TEX0_WIDTH && height == RCT1SW_KEYB_TEX0_HEIGHT &&
+        color_fmt == RCT1SW_KEYB_TEX0_COLOR && h == RCT1SW_KEYB_TEX0_FNV1A64) {
+        rct1sw_joycon_patch_keyboard_icons(out_argb);
+        static int keyb_logged = 0;
+        if (!keyb_logged) {
+            printf("[ENH] joycon_preview: patched virtual keyboard button icons (1024x512) with Switch B/A/X/Y/R/L icons\n");
+            keyb_logged = 1;
+        }
+        return 1;
+    }
+
     /* Base controller preview (tex[0], 256x256 DXT3) */
     if (width == 256u && height == 256u && h == RCT1SW_TUT_CTRL_FNV1A64) {
         rct1sw_joycon_render_preview(out_argb);
@@ -319,18 +519,26 @@ int rct1sw_joycon_maybe_replace_tex(uint32_t width, uint32_t height,
         return 1;
     }
 
-    /* 16x16 DXT1 face/shoulder button highlights -> clean alpha-blended glows.
-     * White (tex[5]) -> L shoulder (LB), Black (tex[6]) -> R shoulder (RB). */
+    /* 16x16 DXT1 face/shoulder button highlights -> clean alpha-blended glows
+     * shifted to physical Nintendo Switch Joy-Con button positions (matching
+     * SDL2 label-based mapping where Switch A=Confirm, B=Cancel, X=X, Y=Y,
+     * R=White, L=Black):
+     *   A (Xbox bottom -> Switch right): (+13, -14)
+     *   B (Xbox right  -> Switch bottom): (-13, +14)
+     *   X (Xbox left   -> Switch top):    (+14, -14)
+     *   Y (Xbox top    -> Switch left):   (-14, +14)
+     *   White (R shoulder, right):        (  0, -69)
+     *   Black (L shoulder, left):         (-116, -57) */
     if (width == 16u && height == 16u) {
         uint32_t core = 0u, ring = 0u;
         float dx = 0.0f, dy = 0.0f;
         int is_shoulder = 0;
-        if (h == TUT_TEX1_A_FNV)          { core = 0xE8FFE8u; ring = 0x24E048u; }
-        else if (h == TUT_TEX2_B_FNV)     { core = 0xFFE8E8u; ring = 0xFF2828u; }
-        else if (h == TUT_TEX3_X_FNV)     { core = 0xE8F6FFu; ring = 0x2898FFu; }
-        else if (h == TUT_TEX4_Y_FNV)     { core = 0xFFFFE0u; ring = 0xFFD018u; }
-        else if (h == TUT_TEX5_WHITE_FNV) { core = 0xFFFFFFu; ring = 0x68E4FFu; dx = -102.0f; dy = -69.0f; is_shoulder = 1; }
-        else if (h == TUT_TEX6_BLACK_FNV) { core = 0xFFFFFFu; ring = 0xFF8868u; dx =  -14.0f; dy = -57.0f; is_shoulder = 1; }
+        if (h == TUT_TEX1_A_FNV)          { core = 0xE8FFE8u; ring = 0x24E048u; dx =   13.0f; dy = -14.0f; }
+        else if (h == TUT_TEX2_B_FNV)     { core = 0xFFE8E8u; ring = 0xFF2828u; dx =  -13.0f; dy =  14.0f; }
+        else if (h == TUT_TEX3_X_FNV)     { core = 0xE8F6FFu; ring = 0x2898FFu; dx =   14.0f; dy = -14.0f; }
+        else if (h == TUT_TEX4_Y_FNV)     { core = 0xFFFFE0u; ring = 0xFFD018u; dx =  -14.0f; dy =  14.0f; }
+        else if (h == TUT_TEX5_WHITE_FNV) { core = 0xFFFFFFu; ring = 0xFF8868u; dx =    0.0f; dy = -69.0f; is_shoulder = 1; }
+        else if (h == TUT_TEX6_BLACK_FNV) { core = 0xFFFFFFu; ring = 0x68E4FFu; dx = -116.0f; dy = -57.0f; is_shoulder = 1; }
         else return 0;
 
         if (is_shoulder) {

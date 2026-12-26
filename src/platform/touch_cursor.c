@@ -21,8 +21,13 @@ extern void xbox_FramebufferWindowSetPointerCallback(xbox_fb_pointer_cb_t cb);
 #define RCT1_GUEST_CURSOR_Y_VA 0x0089DE28u
 
 static volatile int   s_touch_active = 0;
+static volatile int   s_finger_down = 0;
 static volatile int   s_touch_primary = 0;
 static volatile int   s_touch_secondary = 0;
+static volatile int   s_tap_pending = 0;
+static volatile int   s_tap_wait_ticks = 0;
+static volatile int   s_tap_pulse_ticks = 0;
+static volatile int   s_sec_pulse_ticks = 0;
 static volatile float s_target_gx = 320.0f;
 static volatile float s_target_gy = 240.0f;
 
@@ -65,9 +70,38 @@ void rct1sw_touch_cursor_feed_guest(float gx, float gy, int active,
     if (gy > 479.0f) gy = 479.0f;
     s_target_gx = gx;
     s_target_gy = gy;
+    if (!active) {
+        rct1sw_touch_cursor_release();
+        return;
+    }
+    int was_down = s_finger_down;
+    s_finger_down = (primary_down || secondary_down) ? 1 : 0;
     s_touch_primary = primary_down ? 1 : 0;
     s_touch_secondary = secondary_down ? 1 : 0;
-    s_touch_active = active ? 1 : 0;
+    if (primary_down && !secondary_down) {
+        if (!was_down) {
+            s_tap_pending = 1;
+            s_tap_wait_ticks = 90;
+            s_tap_pulse_ticks = 0;
+        }
+    } else if (secondary_down) {
+        s_tap_pending = 0;
+        s_tap_pulse_ticks = 0;
+        if (!was_down)
+            s_sec_pulse_ticks = 8;
+    }
+    s_touch_active = 1;
+}
+
+void rct1sw_touch_cursor_release(void)
+{
+    s_finger_down = 0;
+    s_touch_primary = 0;
+    s_touch_secondary = 0;
+    /* Keep steering active while a quick tap finishes travelling and pulsing A,
+     * or while a 2-finger B pulse finishes. */
+    if (!s_tap_pending && s_tap_pulse_ticks <= 0 && s_sec_pulse_ticks <= 0)
+        s_touch_active = 0;
 }
 
 void rct1sw_touch_cursor_feed_window(int32_t client_x, int32_t client_y,
@@ -77,7 +111,7 @@ void rct1sw_touch_cursor_feed_window(int32_t client_x, int32_t client_y,
     float gx = 320.0f, gy = 240.0f;
     if (!rct1sw_window_to_guest_coords(client_x, client_y, win_w, win_h, &gx, &gy)) {
         if (!buttons)
-            s_touch_active = 0;
+            rct1sw_touch_cursor_release();
         return;
     }
     rct1sw_touch_cursor_feed_guest(gx, gy, 1, (buttons & 1) != 0, (buttons & 2) != 0);
@@ -103,14 +137,42 @@ void rct1sw_touch_cursor_apply_report(uint8_t report20[20],
         report20[15] = (uint8_t)(((uint16_t)ly >> 8) & 0xFFu);
     }
 
+    float dx = s_target_gx - cur_x;
+    float dy = s_target_gy - cur_y;
+    int at_target = (dx * dx + dy * dy <= 225.0f); /* within 15 px of touched point */
+
     if (s_touch_primary) {
-        float dx = s_target_gx - cur_x;
-        float dy = s_target_gy - cur_y;
-        if (dx * dx + dy * dy <= 144.0f) /* within 12 px of touched point */
-            report20[4] = 255u; /* A button */
+        if (at_target) {
+            report20[4] = 255u; /* A button (hold/drag) */
+            s_tap_pending = 0;
+        }
+    } else if (s_tap_pending || s_tap_pulse_ticks > 0) {
+        if (s_tap_pulse_ticks > 0) {
+            report20[4] = 255u; /* A button tap pulse */
+            if (--s_tap_pulse_ticks <= 0) {
+                s_tap_pending = 0;
+                if (!s_finger_down && s_sec_pulse_ticks <= 0)
+                    s_touch_active = 0;
+            }
+        } else if (at_target) {
+            report20[4] = 255u;
+            s_tap_pulse_ticks = 7; /* hold A for 8 reports total so game sees edge */
+            s_tap_pending = 0;
+        } else if (--s_tap_wait_ticks <= 0) {
+            /* Safety timeout if cursor cannot reach target (e.g. clamped menu). */
+            s_tap_pending = 0;
+            if (!s_finger_down && s_sec_pulse_ticks <= 0)
+                s_touch_active = 0;
+        }
     }
-    if (s_touch_secondary) {
+
+    if (s_touch_secondary || s_sec_pulse_ticks > 0) {
         report20[5] = 255u; /* B button */
+        if (!s_touch_secondary && s_sec_pulse_ticks > 0) {
+            if (--s_sec_pulse_ticks <= 0 && !s_finger_down &&
+                !s_tap_pending && s_tap_pulse_ticks <= 0)
+                s_touch_active = 0;
+        }
     }
 }
 
@@ -127,13 +189,23 @@ static void touch_cursor_usb_overlay(int pad, uint8_t *report20)
     rct1sw_touch_cursor_apply_report(report20, cur_x, cur_y);
 }
 
+static void touch_cursor_reset_state(void)
+{
+    s_touch_active = 0;
+    s_finger_down = 0;
+    s_touch_primary = 0;
+    s_touch_secondary = 0;
+    s_tap_pending = 0;
+    s_tap_wait_ticks = 0;
+    s_tap_pulse_ticks = 0;
+    s_sec_pulse_ticks = 0;
+}
+
 void rct1sw_touch_cursor_init(void)
 {
     if (!rct1sw_enhancements_get()->touch_cursor)
         return;
-    s_touch_active = 0;
-    s_touch_primary = 0;
-    s_touch_secondary = 0;
+    touch_cursor_reset_state();
     usb_gamepad_overlay = touch_cursor_usb_overlay;
 #if defined(_WIN32)
     xbox_FramebufferWindowSetPointerCallback(rct1sw_touch_cursor_feed_window);
@@ -143,9 +215,7 @@ void rct1sw_touch_cursor_init(void)
 
 void rct1sw_touch_cursor_shutdown(void)
 {
-    s_touch_active = 0;
-    s_touch_primary = 0;
-    s_touch_secondary = 0;
+    touch_cursor_reset_state();
     if (usb_gamepad_overlay == touch_cursor_usb_overlay)
         usb_gamepad_overlay = NULL;
 #if defined(_WIN32)

@@ -28,6 +28,11 @@ void rct1sw_touch_cursor_feed_window(int32_t client_x, int32_t client_y,
                                      uint32_t win_w, uint32_t win_h,
                                      int buttons);
 
+/* Signal that all fingers were lifted from the touchscreen. If a quick tap
+ * was started before the cursor reached the target, the cursor finishes
+ * travelling to the tapped point and pulses A (or B for 2-finger tap). */
+void rct1sw_touch_cursor_release(void);
+
 /* Pure deterministic proportional stick steering helper (unit-testable).
  * Xbox Left-Stick Y is positive UP; screen Y is positive DOWN. */
 void rct1sw_touch_cursor_compute_stick(float cur_x, float cur_y,

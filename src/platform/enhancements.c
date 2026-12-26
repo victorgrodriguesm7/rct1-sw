@@ -19,6 +19,7 @@ static Rct1swEnhancements s_enh = {
     0,
     0,
     1,
+    0,
     0
 };
 
@@ -148,6 +149,7 @@ void rct1sw_enhancements_init(void)
     s_enh.touch_cursor    = parse_bool_env("RCT1SW_TOUCH_CURSOR");
     s_enh.fast_forward    = parse_fast_forward_env();
     s_enh.uncapped_fps    = parse_bool_env("RCT1SW_UNCAPPED_FPS");
+    s_enh.fps_hud         = parse_bool_env("RCT1SW_FPS_HUD");
 }
 
 const Rct1swEnhancements *rct1sw_enhancements_get(void)
@@ -162,7 +164,8 @@ int rct1sw_enhancements_any_enabled(void)
            s_enh.joycon_preview  != 0 ||
            s_enh.touch_cursor    != 0 ||
            s_enh.fast_forward    != 1 ||
-           s_enh.uncapped_fps    != 0;
+           s_enh.uncapped_fps    != 0 ||
+           s_enh.fps_hud         != 0;
 }
 
 void rct1sw_enhancements_log(void)
@@ -174,9 +177,10 @@ void rct1sw_enhancements_log(void)
     const char *ws = (s_enh.widescreen_mode == RCT1SW_WS_1080P) ? "1080p" :
                      (s_enh.widescreen_mode == RCT1SW_WS_720P)  ? "720p"  : "off";
     printf("[ENH] widescreen=%s switch_labels=%d joycon_preview=%d "
-           "touch_cursor=%d fast_forward=%dx uncapped_fps=%d\n",
+           "touch_cursor=%d fast_forward=%dx uncapped_fps=%d fps_hud=%d\n",
            ws, s_enh.switch_labels, s_enh.joycon_preview,
-           s_enh.touch_cursor, s_enh.fast_forward, s_enh.uncapped_fps);
+           s_enh.touch_cursor, s_enh.fast_forward, s_enh.uncapped_fps,
+           s_enh.fps_hud);
 }
 
 void rct1sw_widescreen_target_size(uint32_t *out_w, uint32_t *out_h)

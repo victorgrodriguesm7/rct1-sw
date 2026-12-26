@@ -22,6 +22,17 @@
 #define RCT1SW_TUT_CTRL_BYTES   65536u
 #define RCT1SW_TUT_CTRL_FNV1A64 0x9F4CF7E5F194F1CCULL
 
+#define RCT1SW_KEYB_TEX0_WIDTH   1024u
+#define RCT1SW_KEYB_TEX0_HEIGHT  512u
+#define RCT1SW_KEYB_TEX0_COLOR   0x06u  /* NV097 SZ_A8R8G8B8 */
+#define RCT1SW_KEYB_TEX0_BYTES   2097152u
+#define RCT1SW_KEYB_TEX0_FNV1A64 0x7A58469BFCDE8DE6ULL
+
+/* Patch the 6 Xbox button icons (B, A, X, Y, White, Black) inside a decoded
+ * 1024x512 keybTextures.xpr tex[0] ARGB8888 buffer with clean-room Nintendo
+ * Switch button icons (B, A, X, Y, R, L). */
+void rct1sw_joycon_patch_keyboard_icons(uint32_t *out_argb);
+
 /* Returns 1 if the raw DXT3 texture bytes match tutTextures.xpr tex[0]. */
 int rct1sw_joycon_matches_tutorial_tex(uint32_t width, uint32_t height,
                                        uint32_t color_fmt,

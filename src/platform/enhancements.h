@@ -13,6 +13,7 @@
  *   RCT1SW_TOUCH_CURSOR    0 (default) | 1 (touch/pointer -> virtual OHCI cursor input)
  *   RCT1SW_FAST_FORWARD    0|1 (default, 1x) | 2..4 (exact-tick clock multiplier)
  *   RCT1SW_UNCAPPED_FPS    0 (default) | 1 (disable present vsync; simulation tick stays exact)
+ *   RCT1SW_FPS_HUD         0 (default) | 1 (on-screen current + 5s rolling avg FPS overlay)
  */
 #pragma once
 
@@ -31,6 +32,7 @@ typedef struct {
     int touch_cursor;       /* 0 = OFF, 1 = ON */
     int fast_forward;       /* 1 = OFF (1x), 2..4 = multiplier */
     int uncapped_fps;       /* 0 = OFF, 1 = ON */
+    int fps_hud;            /* 0 = OFF, 1 = ON */
 } Rct1swEnhancements;
 
 /* Load KEY=VALUE pairs from a text file (ignores comments/blanks; never overrides
