@@ -87,7 +87,7 @@
       "name": "Switch Hardware & Horizon Safety",
       "tier": "switch",
       "min_milestone": "M6",
-      "command": null,
+      "command": ["python", "tools/gates/check_switch.py"],
       "description": "Verifies code-memory RAM, IPC bounce buffers, unaligned-atomic fallback, NtClose dir cleanup, and real-hardware boot/play."
     },
     {
@@ -95,7 +95,7 @@
       "name": "Performance Census & Native Verify",
       "tier": "switch",
       "min_milestone": "M6",
-      "command": null,
+      "command": ["python", "tools/gates/check_native_verify.py"],
       "description": "Requires console profile justification and RECOMP_NATIVE_CHECK=1 (0 diffs, calls > 0) for every native hot-function override."
     }
   ]

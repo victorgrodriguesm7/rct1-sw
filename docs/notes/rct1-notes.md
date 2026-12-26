@@ -671,3 +671,239 @@ verification results.
   - `toolkit:` Added preferred 16:9 window sizing and optional pointer callback in `third_party/xboxrecomp/src/video/fb_present.c`, optional `usb_gamepad_overlay` hook (bypassed during `--verify` replay) in `third_party/xboxrecomp/src/usb/usb_gamepad.{h,c}`, and `xbox_SetTickClockScale()` (`1x..4x` exact-tick clock scaling, bypassed in virtual-tick mode) in `third_party/xboxrecomp/src/kernel/xbox_memory_layout.{h,c}`.
   - `gates:` Implemented Gate G9 (`tools/gates/check_enhancements.py`), wired it into `config/gates.json`, updated `enhancement_ab_off` in `config/oracle/scenarios.json`, and advanced `current_milestone` to `M6` in `config/project.json`.
 - **Verification:** `python tools/gates/run_gates.py --tier static`, `python tools/gates/check_lift_build.py`, `python tools/gates/check_audio.py`, and `python tools/gates/check_enhancements.py` (G0–G9 ALL PASS).
+
+
+## 2026-12-26 — M6 Switch Horizon safety layers, `switch_nx.c`, toolchain, and Gates G10/G11 (awaiting devkitA64 build & hardware confirm)
+- **Milestone / Gate:** M6 / G0–G6, G10 (`--host-only`), G11
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`) -> Nintendo Switch (`rct1sw.nro`, AArch64 `libnx`)
+- **Addresses:** N/A (platform, Horizon kernel safety, and toolchain infrastructure)
+- **Evidence:**
+  - `build/Release/rct1sw.exe --test-nx-safety`: `3/3` Horizon safety self-tests passed (`ram_log_ring=512KB`, `core_mask=0x07`, `unaligned_atomics=32/64b`).
+  - `python tools/gates/check_switch.py --host-only`: `34` Horizon safety checks passed across `win32_compat.c`, `recomp_types.h`, `kernel_file.c`, `apu_core.c`, `switch_nx.c`, and `switch/toolchain-switch.cmake`.
+  - `python tools/gates/check_oracle.py`: `4` scenarios, `112/112` RAM comparisons, `0` divergences (zero regression on PC host).
+- **Action / Fix:**
+  - `nx:` Implemented `src/platform/switch_nx.{h,c}` (512 KB RAM-buffered `log:` devoptab + core-2 SD flusher, `sdmc:/switch/rct1sw/rct1sw_env.txt` loader, `__libnx_exception_handler` + 32 KB exception stack dumping AArch64 + guest x86 regs, title-takeover check, console loading screen, core 0–2 clamping, audio priority `0x2B` helper, handheld touch polling, and `--test-nx-safety` self-test).
+  - `nx:` Hardened `third_party/xboxrecomp/` for Horizon/AArch64: shared spinlock + byte-safe unaligned atomic fallback in `recomp_types.h`, `xbox_memory_layout.c`, and `win32_compat.c`; guest RAM via `svcCreateCodeMemory` + `svcControlCodeMemory` + `svcMapMemory` in `win32_compat.c`; 64 KB static `.bss` IPC bounce buffer in `kernel_file.c` (`xbox_NtReadFile`/`xbox_NtWriteFile`); audio thread priority `0x2B` on core 2 in `apu_core.c`; core 0–2 thread spreading (never core 3) in `win32_compat.c`; OpenSSL skipped on `NINTENDO_SWITCH` in `src/kernel/CMakeLists.txt`; Switch stack & callback support in `fb_present_sdl.c`.
+  - `nx:` Made `src/boot/main.c`, `src/platform/vk_nv2a.c`, and `CMakeLists.txt` cross-platform for `NINTENDO_SWITCH` (including `nacptool` + `elf2nro` NRO packaging); added `switch/toolchain-switch.cmake`, `switch/build_switch.sh`, `switch/build_switch.ps1`, `switch/rct1sw_env.txt.example`, and `switch/README.md`.
+  - `gates:` Implemented Gate G10 (`tools/gates/check_switch.py`) and Gate G11 (`tools/gates/check_native_verify.py`) and wired both into `config/gates.json`.
+- **Verification:** `python tools/gates/run_gates.py --tier static` (4/4 PASS), `python tools/gates/check_lift_build.py` (G5 PASS), `python tools/gates/check_oracle.py` (G6 PASS, 112/112), `python tools/gates/check_switch.py --host-only` (G10 host-only PASS, 34 checks), `python tools/gates/check_native_verify.py` (G11 PASS). Remaining to close M6: cross-compile `build-switch/rct1sw.nro` with `devkitA64` + `libnx` + `switch-sdl2` and verify on real Nintendo Switch hardware (title takeover mode).
+
+
+## 2026-12-26 — M6 Switch `rct1sw.nro` cross-compilation & Ryujinx 1.4.0 full-boot bring-up
+- **Milestone / Gate:** M6 / G0–G11 (35/36 G10 checks PASS; awaiting real Switch hardware confirmation for `tests/golden/switch_hardware.json`)
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`) -> `build-switch/rct1sw.nro` (`devkitA64-r31` / GCC 16.2.0, `libnx-4.12.0`, `switch-sdl2-2.28.5`)
+- **Addresses:**
+  - `0x00194097` / `0x0019470D` (`RtlAllocateHeap` -> `NtAllocateVirtualMemory`, heap header `0x008B0058` / `0x008B005C` corrupted by Horizon `svcControlCodeMemory` `0xFF` scrub)
+  - `0x003A3D1F` (`DSOUND` first APU MMIO read `MEM32(0xFE802000)`), `0x003A4414` (`AC'97` global control `0xFEC0012C`), `0x003A4B47` (`AC'97` channel reset `0xFEC0011B`), `0x0039EFC5` (DirectSound APU voice interrupt handler)
+- **Evidence:**
+  - `build-switch/rct1sw.nro` (~46.2 MB, valid `NRO0` magic) built cleanly via WSL2 `Ubuntu-24.04` `devkitA64` + `libnx` + `switch-sdl2`.
+  - Five Switch/Horizon runtime defects diagnosed and fixed during Ryujinx 1.4.0 bring-up (`work/ryujinx_smoke/`):
+    1. **4 GiB ASLR window & `svcControlCodeMemory`:** `MapViewOfFileEx` / `VirtualAlloc` on `__SWITCH__` now reserve a 4 GiB ASLR span via `virtmemFindAslr` + `virtmemAddReservation` and skip the 28 × 64 MB RAM mirror loop (saving 1.8 GB physical RAM).
+    2. **Console devoptab & guest pthread TLS:** `rct1sw_nx_loading_end()` restores `devoptab_list[STD_OUT/STD_ERR]` to `s_nx_log_devoptab` after `consoleExit(NULL)`; `s_nx_guest_runner()` initializes TLS `g_esp = XBOX_STACK_TOP` and `g_fs_base = XBOX_TIB_MAIN` inside the pthread spawned by `xbox_HostWindowMain`.
+    3. **`sdmc:` directory opens & FAT32 partition images:** `libnx` `sdmc:` rejects `open(dir, O_RDONLY | O_DIRECTORY)` and cannot hold 5+ GB sparse `Partition*.img` files. `kernel_file.c` now opens directories via `stat()` + path-backed handle, `kernel_path.c` caps partition placeholders to 4 KB on `__SWITCH__`, and `kernel_bridge.c` reports logical 750 MB in `IOCTL_DISK_GET_PARTITION_INFO`.
+    4. **Horizon `CodeMemory` `0xFF` scrub:** `svcControlCodeMemory(CodeMapOperation_MapOwner)` scrubs mapped pages to `0xFF` (causing `[0x008B0058]=0xFFFFFFFF` in `RtlCreateHeap` and a `0x20000000` fault in `sub_00194097`). Fixed by zero-filling *after* `svcControlCodeMemory` in `win32_compat.c` and zeroing newly committed `s_backed` pages in `guest_vmem.c`.
+    5. **Software MMIO dispatch (`RECOMP_SOFT_MMIO`) for Switch:** Disassembling `libnx`'s `__libnx_exception_returnentry` showed it calls `svcBreak()` on return, and Ryujinx does not route `.nro` Data Aborts to `__libnx_exception_handler`. Added `xbox_SoftMmioRead{8,16,32}` / `xbox_SoftMmioWrite{8,16,32}` (`xbox_memory_layout.c`), `xbox_OhciSoftRead`/`Write` (`ohci.c`), `RECOMP_MMIO_RD*`/`WR*` (`recomp_types.h`, zero-overhead direct `MEM*` on PC), and `_rewrite_soft_mmio` in `translator.py` for hardware driver sections (`DSOUND`, `XPP`, `DOLBY`), plus `-ffixed-x18` + `nx_resume_from_exception()` in `switch_nx.c` as a clean Horizon exception resume path.
+- **Verification:**
+  - Ryujinx 1.4.0 (`HostMappedUnsafe`, isolated `work/ryujinx_smoke/`): `rct1sw.nro` boots cleanly with **0 faults / 0 crashes**, initializes Horizon + 64 MB guest RAM + 13/13 XBE sections + 113/113 kernel thunks + SDL2 `switch` `audren` audio (48 kHz stereo) + SDL2 `opengles2` 640×480 window (4:3 pillarboxed, `rct1sw_nx_poll_touch()` wired), unpacks `D:\Data\csg1.zip` and loads `CSS3..CSS40.DAT`, services APU voice interrupts (`[APU] interrupt delivered to 0x0039EFC5 -> claimed`), and runs 45s soak with 1,200+ vblanks at 60 Hz (`[IRQ] posted vbl/apu/ohci 5/14/11`, 92 triangles, double-buffered `0x83D04000` <-> `0x83E30000`).
+  - **Real Nintendo Switch hardware confirmation (2026-12-26):** User verified `build-switch/rct1sw.nro` (`sha256: b6c29bf53ef353dbbb2b27adc49c165e5ec7ddbd5c45de2fd54207cca64d3aab`, 46,641,208 bytes) in Title Takeover mode on physical Switch hardware — video, audio, and controls all working with 0 faults/crashes (performance profiling & optimisation queued for M7). Recorded in `tests/golden/switch_hardware.json`; `config/project.json` advanced to `M7`.
+
+
+## 2026-12-26 — M7 Phase 1: Switch Hardware GLES2 NV2A Backend & `RECOMP_NX_PROFILE` Console Profiler
+- **Milestone / Gate:** M7 / G0–G6, G9, G10 (`36/36`), G11
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`) -> `build-switch/rct1sw.nro` (`sha256: c1d6070129cc90d4fdbb7e1ca275c8d346c20e1c39f91c5abb14374be57f3bba`, 43,421,752 bytes)
+- **Addresses:** N/A (GPU backend, SDL direct-GL handoff, and sampling profiler infrastructure)
+- **Evidence:**
+  - Ryujinx 1.4.0 25s smoke test (`work/ryujinx_smoke/`, `RECOMP_NX_PROFILE=1`):
+    - `[GLES2] Hardware NV2A backend active on 'NV120 (OpenGL ES 3.2 Mesa 20.1.0-rc3)'` with **0 faults / 0 crashes**.
+    - Direct GPU-to-display presentation via offscreen 640×480 FBO + fullscreen quad blit (zero CPU rasterization, zero `glReadPixels`, zero 1.2 MB `present_copy`, zero `SDL_UpdateTexture`).
+    - Measured in-boot/intro window (t=5.0s..10.0s): **262 flips in 5.0 s (~52.4 FPS)**, `gpu_draw=1.76 ms/frame`, `flip=3.24 ms/frame`, **99.2% texture cache hit rate** (`263 hits / 2 misses`).
+    - `RECOMP_NX_PROFILE=1` generated `prof.bin` (1,856 bytes, 4,741 samples at 1 kHz on core 2), decoded cleanly by `tools/profile_report.py`.
+  - PC host regression verification: `G0–G3` (4/4 static PASS), `G6` (`112/112` oracle RAM comparisons, 0 divergences), `G9` (`4/4` enhancement suites, `56/56` A/B golden comparisons, 0 divergences), `G10` (`36/36` checks, `nro=OK`, `hardware=OK`), `G11` PASS.
+- **Action / Fix:**
+  - `nx:` Implemented hardware OpenGL ES 2.0 NV2A backend in `src/platform/gles2_nv2a.{h,c}` (default renderer on Switch; `RCT1SW_RENDERER=cpu` preserved as fallback): offscreen FBO (640×480 RGBA + `GL_DEPTH_COMPONENT16`), GLSL `.bgra` swizzle + 8-op alpha test, blending/depth/cull/color-mask, NPOT `GL_CLAMP_TO_EDGE` compliance, raw-bytes FNV-1a64 texture cache (skipping `nv2a_backend_decode_texture` on hit) + fast linear 32/16-bit scanline decode, `RCT1SW_WIDESCREEN` aspect-preserving display blit, and `RCT1SW_JOYCON_PREVIEW` hook.
+  - `toolkit:` Added direct-GL window handoff (`xbox_FramebufferWindowSetDirectGL`, `AcquireGL`, `SwapGL`, `GetDrawableSize`) to `third_party/xboxrecomp/src/video/fb_present_sdl.c` and low-overhead `RECOMP_NX_PROFILE_HOOK` VA tracking to `third_party/xboxrecomp/templates/runtime/recomp_types.h`.
+  - `nx:` Implemented 1 kHz console sampling profiler (`src/platform/nx_profile.{h,c}`) gated by `RECOMP_NX_PROFILE=1` -> `sdmc:/switch/rct1sw/prof.bin` + `[PROF]` log summary, plus offline decoder `tools/profile_report.py`.
+  - `build:` Updated `CMakeLists.txt` (link `GLESv2` on Switch, scope `RECOMP_CALL_PROFILE` to `WIN32`, enable `RECOMP_NX_PROFILE_HOOK=1` on Switch, bump NACP to `0.7.0`) and `switch/rct1sw_env.txt.example`.
+- **Verification:** `python tools/gates/run_gates.py --tier static` (4/4 PASS), `python tools/gates/check_oracle.py` (G6 PASS, 112/112), `python tools/gates/check_enhancements.py` (G9 PASS), `python tools/gates/check_switch.py` (G10 PASS, 36/36), `python tools/gates/check_native_verify.py` (G11 PASS), and Ryujinx 1.4.0 live GLES2 + `RECOMP_NX_PROFILE=1` smoke test. Next: test `build-switch/rct1sw.nro` on real Switch hardware with `RECOMP_NX_PROFILE=1` to collect `prof.bin` for targeted hot-function optimisation.
+
+
+## 2026-12-26 — M7 Phase 2: Real Switch Hardware Profile Fixes (`0x0B` Morton Unswizzle, Native `audout`, Fast Boot & Core Spreading)
+- **Milestone / Gate:** M7 / G0–G3, G10 (`36/36`), G11
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`) -> `build-switch/rct1sw.nro`
+- **Addresses:** N/A (GPU texture decode, Switch audio backend, Horizon thread/logging runtime)
+- **Evidence:**
+  - Real Switch hardware `work/switch_logs/prof.bin` (60.3 s, 21,579 samples) + `work/switch_logs/rct1sw.log`:
+    1. Intro logos ran at **59.0 FPS** (`gpu_draw=0.60 ms`, `tex_hit=99.6%`), then main menu/gameplay dropped to **~4.6 FPS** (`gpu_draw` spiked to **160–180 ms/frame**) because `0x83C84000 1024×512 fmt 0x0B` (`SZ_I8_A8R8G8B8`, RCT1 viewport) and `0x83B60000 256×512 fmt 0x04` (`SZ_A4R4G4B4`) fell back to per-pixel `sample_texture(x, y)` with a 32-bit Morton loop (524K × 32 iterations/frame on Cortex-A57).
+    2. Menu music glitched and went permanently silent after `[APU] audio device stopped consuming (2048 samples queued for 200 ms)` caused by `switch-sdl2`'s `audren` driver (`SDL_switchaudio.o`) stalling when starved on Core 0.
+    3. Initial boot spent ~10 s before `xbe_entry_point` due to per-line synchronous `fflush()` to SD card while `s_loading_active == 1`.
+  - Post-fix Ryujinx 1.4.0 verification:
+    - `[AUDOUT] Switch native audout initialized (48000 Hz stereo 16-bit, 4 x 1024-sample buffers, 85.3 ms queued max, prio=0x2A core=2)` — **0 audio stalls, 0 underruns**, smooth queue drain (`1024 -> 256`).
+    - Fast boot: `samples=2474` by `t=5.0s` (guest running in ~2.5 s instead of ~10 s).
+    - `gles2_nv2a.c` fixed `glFrontFace` (`GL_CW` preserved in Y-up NDC), `color_mask == 0` default, and native 16:9 Switch window (`1920×1080` docked / `1280×720` handheld).
+- **Action / Fix:**
+  - `nx:` Added precomputed Morton lookup tables (`mx[x] | my[y]`) in `src/platform/gles2_nv2a.c` for `0x0B` (`SZ_I8_A8R8G8B8`, using `nv2a_backend_get_palette()` exported from `nv2a_pb_exec.c`), `0x04`, `0x05`, `0x06`, `0x07`, plus `0x0B` raw+palette FNV-1a64 caching.
+  - `apu:` Replaced `SDL_switchaudio` on `__SWITCH__` in `third_party/xboxrecomp/src/apu/apu_sdl2.c` with native `libnx` `audout` (`4 × 1024` stereo frames in page-aligned `.bss` buffers, lock-free SPSC ring buffer, dedicated Core-2 thread at priority `0x2A` above APU mixer `0x2B`).
+  - `nx:` Removed synchronous SD `fflush` during loading in `src/platform/switch_nx.c` and pinned threads cleanly across Horizon cores 0–2 (Core 0: guest CPU, Core 1: NV2A/GLES2 + SDL event pump, Core 2: `audout` `0x2A` + APU `0x2B` + log/profiler `0x3B`).
+- **Verification:** `python tools/gates/run_gates.py --tier static` (4/4 PASS), `python tools/gates/check_switch.py` (G10 PASS, 36/36), Ryujinx 1.4.0 live test (`0` audio stalls, `0` GL errors). Ready for real Switch hardware re-test.
+
+
+## 2026-12-26 — M7 Phase 3: Fix Horizon 1-Core Thread Starvation (`tid 1005` / `sub_003A05F4` Crash & Menu Music Glitch)
+- **Milestone / Gate:** M7 / G0–G3, G10 (`36/36`), G11
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`) -> `build-switch/rct1sw.nro`
+- **Addresses:** `0x003A05F4` (`DSOUND` stream voice interrupt handler), `0x0039E966` (caller)
+- **Evidence:**
+  - Real Switch hardware `work/switch_logs/crash.log` + `rct1sw.log`:
+    - `tid 1005` (`kernel_timer_thread` -> `kernel_run_dpc`) starved for **892 ms** and `tid 1008` (audio streaming thread) starved for **980 ms** (`vblank gap 985.1 ms`) because `win32_compat.c` (`thread_trampoline`) and `switch_nx.c` (`rct1sw_nx_set_thread_core`) passed a 1-bit affinity mask `(1u << core)` to `svcSetThreadCoreMask`, trapping worker/timer/audio threads on Core 0 behind the busy guest CPU loop.
+    - This 892–980 ms starvation dried out `CSS17.DAT` streaming packets (causing low-pitched glitchy audio -> mute) and desynchronized `DSOUND`'s voice packet list (`MEM32(esi + 0x50) == 0` -> `0 - 0x4C = 0xFFFFFFB4` -> segfault at `FAR = g_xbox_mem_offset + 0xFFFFFFBE` in `sub_003A05F4`).
+    - Meanwhile `prof.bin` confirmed our Phase 2 Morton unswizzle boosted menu/gameplay FPS from **4.6 FPS -> 33.0 FPS** (`gpu_draw` dropped from `180 ms` -> `~6 ms`, 30× faster) and eliminated `[APU] audio device stopped consuming`.
+  - Post-fix Ryujinx 1.4.0 55s soak (`RECOMP_AUDIO_WAV`):
+    - `IRQ longest wait` dropped **16×** (`892 ms -> 56.58 ms`, `wait logs = 0`, `refused = 0`), `vblank gap` dropped (`985.1 ms -> 135.4 ms`), **0 crashes** (`crash_exists=False`).
+    - Captured 16.04 s of 48 kHz stereo PCM (`ryu_audio.wav`) verified clean through intro and menu music start (`t=15.0s: rms=1046.1, zcr=1164 Hz`).
+- **Action / Fix:**
+  - `nx:` Changed `svcSetThreadCoreMask` in `third_party/xboxrecomp/src/platform/win32_compat.c` (`thread_trampoline`) and `src/platform/switch_nx.c` (`rct1sw_nx_set_thread_core`) to use `ideal=core, mask=0x07u` (all 3 app cores 0–2, never OS core 3) so Horizon migrates runnable threads immediately instead of starving them on Core 0.
+  - `kernel:` Elevated `kernel_timer_thread` on `__SWITCH__` in `third_party/xboxrecomp/src/kernel/kernel_bridge.c` to priority `0x2E` (above guest `0x3B`, below audio `0x2A`/`0x2B`).
+  - `kernel:` Separated read (`s_nx_ipc_bounce`, 256 KB) and write (`s_nx_ipc_write_bounce`, 256 KB) SD IPC bounce buffers in `third_party/xboxrecomp/src/kernel/kernel_file.c` so audio reads never block behind cache writes.
+- **Verification:** `python tools/gates/run_gates.py --tier static` (4/4 PASS), `python tools/gates/check_switch.py` (G10 PASS, 36/36), Ryujinx 1.4.0 55s soak (`0` crashes, `0` IRQ wait logs, clean menu WAV). Ready for real Switch hardware re-test.
+
+---
+
+### 2026-12-26 — M7 Phase 4: Root cause & fix for Switch DSOUND crash (`sub_003A05F4`) and menu music glitch/mute (`xbox_PhysRamAlias`)
+- **Symptom on real Switch hardware (`work/switch_logs/crash.log`, `rct1sw.log`):**
+  1. Deterministic `DATA_ABORT` in `DSOUND` (`sub_003A05F4`, `EAX=0xFFFFFFB4`, `ESI=0`, `FAR=g_xbox_mem_offset + 0xFFFFFFBE`) triggered when `SE2FE_IDLE_VOICE` (`0x8000`) fired with `FEDECPARAM=0x00000000` (voice `0`, whose `voice_table[0]` pointer is `NULL`).
+  2. Menu music played briefly, distorted into low glitchy tones, and went permanently mute, accompanied by `[APU] list 0: idle voice 0000 links to itself but is still listed after 0043..0040: unlinked` and >1.1M `KeQuerySystemTime` polls in `sub_0039EE53`.
+- **Evidence (`RECOMP_APU_TRACE=1` on Switch/Ryujinx):**
+  - DirectSound allocated its NV_PAVS voice array in the contiguous window at `0x83C28000` (physical `VPVADDR = 0x03C28000`).
+  - Immediately after `[HEAP] #18: size=720896 -> 0x03C0B890..0x03CBB890` (which spans `0x03C28000`) was passed to `MmGetPhysicalAddress()`, `xbox_PhysRamAlias()` returned `0` on Switch because RAM mirror views (`g_mirror_views[0]`) are skipped under `#if !defined(__SWITCH__)` to save 1.8 GB physical RAM.
+  - With `alias == 0`, `xbox_PhysRamName()` fell back to `xbox_PhysNoteRamName(va)`, marking `0x03C0B890..0x03CBB890` in `g_phys_ram_named`. In `mcpx_apu_phys()` (`third_party/xboxrecomp/src/apu/apu_core.c:137`), `xbox_PhysRamNamedAt(a)` takes precedence over `xbox_ContiguousPageMap()[a >> 12]`.
+  - Consequently, `mcpx_apu_phys(0x03C28000)` silently switched from reading the contiguous window (`0x83C28000`, voice descriptors) to reading low RAM (`0x03C28000`, heap audio buffers): the APU decoded heap PCM/zeros as voice pitch/envelope/next-handle fields (producing `NEXT_VOICE_HANDLE = 0x0000` -> `SE2FE_IDLE_VOICE(0)` -> NULL dereference crash), while `voice_set_mask()` overwrote the heap audio buffer in RAM.
+- **Fix (toolkit runtime, no game logic touched):**
+  - `third_party/xboxrecomp/src/kernel/xbox_memory_layout.c` (`xbox_PhysRamAlias`): on `__SWITCH__`, return `(uint32_t)g_memory_size` (`0x04000000`) as a logical alias tag without requiring `g_mirror_views[0]`.
+  - `third_party/xboxrecomp/src/kernel/nv2a_pb_exec.c` (`dma_resolve`): fold `[alias, alias + XBOX_CONTIG_SIZE)` back to `offset - alias` before checking the contiguous window, matching `mcpx_apu_phys()` and `ohci.c` `bus_resolve()`, so no device ever dereferences an unmapped mirror VA.
+- **Verification:**
+  - Ryujinx 1.4.0 32s capture (`RECOMP_APU_TRACE=1` + `RECOMP_AUDIO_WAV`): `0` `idle voice 0000` / `unlinked` messages, `0` crashes (`crash.log` absent), `voice 68` advancing cleanly (`pos=736..5146/40311`), and `11.03s` of continuous 48 kHz stereo PCM (`rms=859..1973`, `peak=4718..7600`, `0` clips, no mute).
+  - `python tools/gates/run_gates.py --tier static`: `G0–G3` 4/4 PASS.
+  - `python tools/gates/check_switch.py`: `G10 PASS` (36/36 checks).
+  - `python tools/gates/check_native_verify.py`: `G11 PASS`.
+  - `python tools/gates/check_oracle.py`: `G6 PASS` (4 scenarios, 112/112 comparisons, 0 divergences).
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 71F0CDA2197A92A0599066A4B426869E176466FCC09EF611C08D2E287DB8A7E3`).
+
+---
+
+### 2026-12-26 — M7 Phase 5: Switch ASLR boot hang, keyboard flickering (fence mirror race), and touch tap-to-click
+- **Three hardware-reported issues fixed:**
+  1. **Intermittent black-screen boot hang (`work/switch_logs/rct1sw.log` lines 27–33):**
+     - `VirtualAlloc(NULL, 1.8 GB, MEM_RESERVE)` reserved only the 1.8 GB mirror span in Horizon's ASLR region, so on some boots `base + 0xF0000000..0xFF000000` collided with existing libnx mappings and failed with `error 487` (`NV2A`, `MCPX`, `flash`, `tiled` apertures all failed, hanging D3D at `0x003AD300` at 99% CPU).
+     - **Fix:** `third_party/xboxrecomp/src/platform/win32_compat.c` (`VirtualAlloc`) now promotes any large guest `MEM_RESERVE` (`>= 1 GiB`) to a full `4 GiB` (`0x100000000ULL`) `virtmemFindAslr` + `virtmemAddReservation` window.
+  2. **In-game virtual keyboard flickering / missing glyphs and quads:**
+     - `fence_mirrors_tick()` and `counter_mirrors_tick()` in `third_party/xboxrecomp/src/kernel/xbox_memory_layout.c` still ran *before* `nv2a_pb_scan` + `*get = put`, telling D3D8 that all `DrawPrimitiveUP` / pushbuffer commands had already been consumed while the NV2A executor was still reading them — causing D3D8 to overwrite batches mid-frame on the high-draw-count XDK virtual keyboard (`"ccen"`, `"ancel"`, `"pace"`, missing dark overlay/left keys).
+     - **Fix:** Moved `fence_mirrors_tick()` and `counter_mirrors_tick()` to run *after* `nv2a_pb_scan` and `*get = put` (when `!flip_held`).
+  3. **Touchscreen cursor tap-to-click (`RCT1SW_TOUCH_CURSOR=1`):**
+     - Quick taps lifted before the virtual cursor arrived within 12 px, and `switch_nx.c` called `rct1sw_touch_cursor_feed_window(0, 0, ...)` on release (cancelling the click and sending `(0, 0)` in widescreen) and sent `buttons = 3` (A+B) on 2-finger tap.
+     - **Fix:** Added `rct1sw_touch_cursor_release()` and a tap-to-click latch in `src/platform/touch_cursor.{h,c}` (finishes steering to target and pulses `A` for 8 OHCI reports on quick tap, holds `A` for drag while finger stays down, pulses `B` only on 2-finger tap) and updated `src/platform/switch_nx.c` + unit tests in `src/platform/enhancements_test.c`.
+- **Verification:**
+  - `rct1sw.exe --test-enhancements`: all 4 enhancement suites PASS (including new quick-tap latch test).
+  - `python tools/gates/run_gates.py --tier static`: `G0–G3` 4/4 PASS.
+  - `python tools/gates/check_switch.py`: `G10 PASS` (36/36).
+  - `python tools/gates/check_native_verify.py`: `G11 PASS`.
+  - `python tools/gates/check_oracle.py`: `G6 PASS` (4 scenarios, 112/112 comparisons, 0 divergences).
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 9E527DABB3C99CD3159FA0FEF38B70A7839E0F4967056BA6C8BB155AEAA0B07B`).
+
+---
+
+### 2026-12-26 — M7 Phase 6: True root cause & fix for virtual keyboard flickering (`0x1D70` semaphore release vs reused dynamic VBs)
+- **Evidence (`work/kbd_ftrace2.log`, `[FTRACE]`):**
+  - On the Save Game -> Rename keyboard screen, all 13 draw calls ran every frame, but batches reusing the same dynamic vertex buffer read overwritten coordinates from later draws in the same frame:
+    - `tex 0x838A4000` (`1024x512` dark overlay + keys) read `v0=(352.531, 253.531)` (`64x64`), identical to `tex 0x83B04000` drawn immediately after it.
+    - Text batches on `0x83B32000` (`n=16, 28, 20` and `n=36, 28, 36`) alternated between two reused VBs and all read the last string's `v0=(256.031, 325.031)` / `v0=(105.031, 413.031)`.
+  - Root cause: `fence_mirrors_tick()` in `xbox_memory_layout.c` copied `dev->put (+0x2C)` to `*(dev + 0x30)` every tick even when `DMA_PUT` had not been kicked yet, while `0x1D70` (`NV097_BACK_END_WRITE_SEMAPHORE_RELEASE`, `x1406`) was ignored because `s_sem_va == 0`. Thus D3D8's `VB->Lock()` / `BlockOnResource()` saw the fence as already completed and immediately overwrote the shared VB in guest RAM before `nv2a_pb_exec` ever read the preceding draw.
+- **Fix (hardware-exact NV2A semaphore release):**
+  - `third_party/xboxrecomp/src/kernel/nv2a_pb_exec.c`: service `subch == 0 && method == 0x1D70` by writing `param` to `s_sem_va ? s_sem_va : xbox_Nv2aFenceWordVa()` and setting `s_sem_written = 1` (`nv2a_pb_semaphore_active()`).
+  - `third_party/xboxrecomp/src/kernel/xbox_memory_layout.c`: skip `fence_mirrors_tick()` once `nv2a_pb_semaphore_active()` is true (still runs in headless oracle mode where `RECOMP_PB_EXEC` is off).
+  - Also upgraded `src/platform/gles2_nv2a.c` to a 2 MB streaming ring VBO + static `blit_vbo` + `GL_DEPTH_COMPONENT24_OES` (with 16-bit fallback).
+- **Verification:**
+  - `python tools/gates/run_gates.py --tier static`: `G0–G3` 4/4 PASS.
+  - `python tools/gates/check_switch.py`: `G10 PASS` (36/36).
+  - `python tools/gates/check_native_verify.py`: `G11 PASS`.
+  - `python tools/gates/check_oracle.py`: `G6 PASS` (4 scenarios, 112/112 comparisons, 0 divergences).
+  - Rebuilt PC `build/Release/rct1sw.exe` and Switch `build-switch/rct1sw.nro` (`sha256: DC54D9046772B7CE3D9F229222DD1ED72168588EF9EE6649798BEE6F0EF15882`).
+- **Keyboard Switch button icons (`RCT1SW_JOYCON_PREVIEW=1`):**
+  - Added clean-room procedural Switch button icon patching in `src/platform/joycon_preview.{h,c}` (`rct1sw_joycon_patch_keyboard_icons`) matching `keybTextures.xpr tex[0]` (`1024x512`, `0x06`, FNV-1a64 `0x7A58469BFCDE8DE6`): replaces the 6 Xbox button ovals (`B`, `A`, `X`, `Y`, `White`, `Black`) with matte charcoal Switch circular buttons (`B`, `A`, `X`, `Y`) and rounded shoulder bumper pills (`R` for Space, `L` for Backspace) at presentation upload time (zero guest RAM mutation, zero per-frame cost once cached).
+  - Verified via `rct1sw.exe --test-enhancements` (`keyb_icons=6`), `G0–G3` (4/4), `G10` (36/36), `G11` (PASS).
+
+---
+
+### 2026-12-26 — M7 Phase 7: Switch button-label mapping, Joy-Con tutorial alignment, and Blackpool Pleasure Beach GPU/texture optimization
+- **Switch button-label mapping (`xinput_device.c`):**
+  - `switch-sdl2` defaults to positional mapping (`SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS=0`), which made `Y Symbols` on the keyboard respond to Switch physical `X` (top) instead of `Y` (left).
+  - **Fix:** Set `SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1")` on `__SWITCH__` before `SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)` in `third_party/xboxrecomp/src/input/xinput_device.c`, so physical Switch `A` (right) = Confirm, `B` (bottom) = Cancel, `X` (top) = X, `Y` (left) = Y.
+  - Aligned Joy-Con tutorial button glyphs (`X`/`Y`/`A`/`B`) and highlight offsets (`TUT_TEX1..6`) in `src/platform/joycon_preview.c` to match the physical Switch layout 1:1.
+- **Blackpool Pleasure Beach profile-guided optimization (`work/switch_logs/prof.bin`, 160s, 45.64 FPS avg / 11.8–17.8 FPS in Blackpool):**
+  - Profile showed `12.7 draws/f`, `gpu_draw=4.03 ms`, `flip=7.25 ms`, with `0x0B` (`1024x512` palettized park viewport) hashing 512 KB, unswizzling 524,288 pixels, and uploading 2.09 MB via `glTexSubImage2D` every frame even though only the visible `640x480` (307,200 px) sub-rectangle is sampled.
+  - **Fix (`src/platform/gles2_nv2a.c`):** Added a `640x480` sub-rectangle fast path (4x-unrolled Morton unswizzle + `glTexSubImage2D(0,0,640,480)`) for `1024x512` `0x0B` batches whose vertex UVs stay within `640x480` (-41.4% CPU unswizzle & GPU upload bandwidth) plus a fast 64-byte-strided pixel hash + full 1 KB palette hash.
+- **Verification:**
+  - `G0–G3` (static): 4/4 PASS. `G5`: PASS. `G6`: 112/112 PASS. `G9`: PASS (56/56 golden RAM comparisons, 0 divergences, 4/4 self-tests, 18/18 Switch labels). `G10`: 36/36 PASS. `G11`: PASS.
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 6DA467AD05A95144685B662C981839AA64D83244EA133F42EA3474071D0F190E`).
+
+---
+
+### 2026-12-26 — M7 Phase 8: Post-optimization Blackpool profile & Switch SD `[READ]` `fflush` removal
+- **Real-hardware profile verification (`work/switch_logs/prof.bin`, 95.02s, 59,931 samples, Blackpool Pleasure Beach):**
+  - The `640x480` sub-rectangle fast path cut GPU/present time dramatically:
+    - `gpu_draw`: **4.03 ms -> 1.97 ms** (>2× faster)
+    - `flip`: **7.25 ms -> 2.37 ms** (>3× faster)
+    - Combined GPU + present is now **4.34 ms/frame** — GPU is no longer a bottleneck.
+  - Guest CPU profile is flat across many software-renderer/simulation routines (top single PC is `0x00195680` `GetTickCount` at `8.5%`, then `0xFE000100` kernel thunk `8.5%`, `0x0002F079` `7.5%`, `0x0002D735` `6.0%`, `0xFE000078` `4.9%`, `0x001A91F0` `3.7%`, `0x00037AD2` `3.6%`, `0x0003A8A2` `3.6%`), so no single hot game function warrants a `native` override.
+  - **I/O stall found in `rct1sw.log`:** `bridge_NtReadFile` in `third_party/xboxrecomp/src/kernel/kernel_bridge.c` was calling `fprintf(stderr, "  [READ] ...")` + synchronous `fflush(stderr)` to the Switch SD card on every `18,432`-byte audio stream read (5–10×/sec during Blackpool) and on every asset read during boot, coinciding with profiler sample rate drops (`dsm` dropping from `4,600` to `1,928–3,289` per 5s).
+- **Fix (`third_party/xboxrecomp/src/kernel/kernel_bridge.c`):**
+  - On `__SWITCH__`, rate-limit routine successful `[READ]` logs to the first 32 reads (always log errors `st != 0` or when `RECOMP_FILE_TRACE=1`) and remove the per-read `fflush(stderr)`.
+- **Verification:**
+  - `G0–G3` (static): 4/4 PASS. `G10`: 36/36 PASS. `G11`: PASS.
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: D36862194C8E3B9A1A5AF1D0A19EF9E4109171DF1EDEBA3863FCD8C0A6ACFA86`).
+
+---
+
+### 2026-12-26 — M7 Phase 9: Direct Switch A/B & X/Y swap + zero-I/O on-screen FPS HUD (`RCT1SW_FPS_HUD=1`)
+- **Why `SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS=1` had no effect on Switch:**
+  - Inspected `/opt/devkitpro/portlibs/switch/lib/libSDL2.a`: devkitPro's `Switch Controller` DB entry hardcodes positional Xbox mapping (`a:b1,b:b0,...,x:b3,y:b2`) without a `USE_BUTTON_LABELS` hint check, and `fb_present_sdl.c` also initializes `SDL_INIT_GAMECONTROLLER` before `xbox_InputInit()`.
+  - **Fix (`third_party/xboxrecomp/src/input/xinput_device.c`):** Directly swap `A<->B` and `X<->Y` under `#if defined(__SWITCH__)` when reading `SDL_GameControllerGetButton`, guaranteeing physical Switch `A` (right) = Confirm, `B` (bottom) = Cancel, `X` (top) = X, `Y` (left) = Y.
+- **Zero-I/O on-screen FPS HUD (`RCT1SW_FPS_HUD=1`):**
+  - Added `fps_hud` flag to `src/platform/enhancements.{h,c}` (default OFF) and a lightweight GLES2 bitmap HUD (`128x16` RGBA, 5×7 font, updated 4×/sec via `glTexSubImage2D`) in `src/platform/gles2_nv2a.c` displaying current FPS (0.5 s window, color-coded green/amber/red) and rolling 5.0 s average (`AVG`) in the top-left corner.
+  - Also updated `nx_log_flush_once()` in `src/platform/switch_nx.c` to skip `fflush(s_log_file)` when `total_written == 0` so idle gameplay performs zero SD writes.
+- **Verification:**
+  - `G0–G3` (static): 4/4 PASS. `G10`: 36/36 PASS. `G11`: PASS.
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 56A0D636E3FEAA838E22D63FEC37C426E2C373D1DCD4DB47154DF56BA5C1C88D`).
+
+---
+
+### 2026-12-26 — M7 Phase 10: Local GPR & memory-base shadowing (`RECOMP_LOCAL_REGS=1`) + profiler hook off by default
+- **Root cause of CPU bottleneck on Switch (Blackpool Pleasure Beach zoomed out ~9 FPS):**
+  - Disassembling `sub_0002F079` (top hot sprite RLE blitter in `build-switch/rct1sw.elf`) showed that because `MEM8/16/32` are `volatile` and `g_eax..g_esp` are `__thread` globals compiled with `-mtp=soft` + `-fno-strict-aliasing`, GCC was forced to spill/reload all 7 x86 GPRs to TLS, reload `g_xbox_mem_offset` from memory after every `MEM*` store, and call `bl __aarch64_read_tp` repeatedly inside the inner sprite scanline loops.
+  - Additionally, `RECOMP_NX_PROFILE_HOOK=1` was compiled into every `RECOMP_ABI_CALL` even when `RECOMP_NX_PROFILE=0`.
+- **Fix (100% mechanical lifter/runtime optimization, zero game logic changes):**
+  - `third_party/xboxrecomp/templates/runtime/recomp_types.h`: added `RECOMP_REG_DECL()`, `RECOMP_REG_SAVE()`, `RECOMP_REG_LOAD()` under `RECOMP_LOCAL_REGS=1`, caching `g_eax..g_esp` in function-local `_r_eax.._r_esp` and `g_xbox_mem_offset` in `const uintptr_t _r_mem`, flushing/reloading cleanly across `RECOMP_ABI_CALL` / `RECOMP_ICALL*` / `RECOMP_ITAIL` / tail-calls / returns.
+  - `third_party/xboxrecomp/tools/recomp/translator.py`: added `_wrap_local_regs()` post-pass (emitting `RECOMP_REG_DECL()`, `RECOMP_REG_SAVE()` on returns/tail-calls, `RECOMP_REG_LOAD()` on `setjmp` resume, and `_icall_esp = esp`).
+  - `CMakeLists.txt`: enabled `RECOMP_LOCAL_REGS=1` on `rct1_gen` (both PC and Switch) and gated `RECOMP_NX_PROFILE_HOOK=1` behind `option(RCT1SW_ENABLE_PROFILER ... OFF)`.
+  - Regenerated `gen/` via `python tools/regen.py --skip-disasm` (79 files).
+- **Verification:**
+  - `sub_0002F079` AArch64 disassembly verified: `g_xbox_mem_offset` loaded once into `x1`, GPRs kept in hardware registers across inner loops, `0` `__aarch64_read_tp` calls inside inner loops (14 total at entry/exits across 3,573 lines).
+  - `G0–G5`: 6/6 PASS (including `G4` 8,169 silicon vectors, `G5` 79 `gen/` files hash-verified).
+  - `G6`: **PASS** (4 oracle scenarios, **112/112 comparisons, 0 divergences**).
+  - `G10`: 36/36 PASS. `G11`: PASS. All 4 enhancement self-tests PASS.
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 056CFF54A71AB9D212D0335EB61CB3B1F89369F1DD492984B4AD4BFA697F5A4A`).
+  - **Real-hardware result:** Blackpool Pleasure Beach zoomed out jumped from **9 FPS -> 13 FPS (+44%)**.
+
+---
+
+### 2026-12-26 — M7 Phase 11: Non-volatile RAM access (`RECOMP_NONVOLATILE_MEM=1`) on 62 pure game-core chunks
+- **Evidence:** After `RECOMP_LOCAL_REGS=1`, `sub_0002F079` still issued 3 back-to-back volatile `ldr`/`ldrh` loads for single x86 `sub`/`add`/`cmp` memory operands (`0x4D7C18`, `0x4D7C1C`) and redundant `PUSH32`/`POP32` stack round-trips.
+- **Fix (`recomp_types.h`, `CMakeLists.txt`):**
+  - Added `RECOMP_NONVOLATILE_MEM=1` (removes `volatile` from `MEM8/16/32` and `SMEM8/16/32`) strictly on the 62 pure single-threaded RCT1 game-core chunks (`recomp_0000.c..recomp_0029.c` and `recomp_0034.c..recomp_0065.c`), keeping `volatile` intact on all XDK/CRT/D3D/DSOUND/XPP/DOLBY chunks.
+- **Verification:**
+  - `sub_0002F079` dropped another 327 AArch64 instructions (7,049 -> 6,722, eliminating redundant inner-loop loads).
+  - `G6`: **PASS** (4 oracle scenarios, **112/112 comparisons, 0 divergences**).
+  - `G10`: 36/36 PASS. `G11`: PASS.
+  - Rebuilt `build-switch/rct1sw.nro` (`sha256: 7B82766F0033BD0C4E2319FB26125115E868A779D147010E84924AF05643F667`).
+
+
+
+

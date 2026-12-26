@@ -44,6 +44,7 @@ ENH_FLAGS = (
     "RCT1SW_TOUCH_CURSOR",
     "RCT1SW_FAST_FORWARD",
     "RCT1SW_UNCAPPED_FPS",
+    "RCT1SW_FPS_HUD",
 )
 
 
@@ -123,7 +124,8 @@ def main() -> int:
         "RCT1SW_JOYCON_PREVIEW=1\n"
         "RCT1SW_TOUCH_CURSOR=1\n"
         "RCT1SW_FAST_FORWARD=2x\n"
-        "RCT1SW_UNCAPPED_FPS=1\n",
+        "RCT1SW_UNCAPPED_FPS=1\n"
+        "RCT1SW_FPS_HUD=1\n",
         encoding="utf-8",
     )
     env_parse = os.environ.copy()
@@ -133,12 +135,12 @@ def main() -> int:
     rc, lines = run_cmd([str(exe), "--dry-run"], env_parse, out_dir / "env_file.log", timeout=30)
     expected_enh_line = (
         "[ENH] widescreen=720p switch_labels=1 joycon_preview=1 "
-        "touch_cursor=1 fast_forward=2x uncapped_fps=1"
+        "touch_cursor=1 fast_forward=2x uncapped_fps=1 fps_hud=1"
     )
     if rc != 0 or expected_enh_line not in lines:
         print(f"[G9 FAIL] RCT1SW_ENV_FILE parsing failed (rc={rc})", file=sys.stderr)
         return 1
-    print("[G9] env-file loader: 6/6 flags parsed PASS")
+    print("[G9] env-file loader: 7/7 flags parsed PASS")
 
     # 4. A/B OFF bit-identity against M2 golden (forest_frontiers_idle, headless exact-G6 mode)
     rc, lines = run_cmd(
