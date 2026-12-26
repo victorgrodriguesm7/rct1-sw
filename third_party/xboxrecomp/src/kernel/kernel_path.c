@@ -827,8 +827,13 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
         fd = open(path, O_WRONLY | O_CREAT, 0644);
         if (fd >= 0) {
             xbox_build_partition_table(sector);
+#if defined(__SWITCH__)
+            if (lseek(fd, (off_t)XBOX_PART_TABLE_OFFSET, SEEK_SET) < 0 ||
+                write(fd, sector, sizeof(sector)) != (ssize_t)sizeof(sector))
+#else
             if (pwrite(fd, sector, sizeof(sector), XBOX_PART_TABLE_OFFSET)
                     != (ssize_t)sizeof(sector))
+#endif
                 xbox_log(XBOX_LOG_WARN, XBOX_LOG_PATH,
                          "%s: partition table write failed: %s",
                          path, strerror(errno));
@@ -847,7 +852,13 @@ void xbox_path_init(const char* game_dir, const char* save_dir)
             fd = open(path, O_WRONLY | O_CREAT, 0644);
             if (fd < 0)
                 continue;
+#if defined(__SWITCH__)
+            /* FAT32/exFAT SD cards do not support sparse holes: keep partition
+             * placeholders tiny (4 KB) instead of allocating 5+ GB on SD. */
+            if (ftruncate(fd, 4096) != 0)
+#else
             if (ftruncate(fd, (off_t)(s_part_sectors[part] * 512ull)) != 0)
+#endif
                 xbox_log(XBOX_LOG_WARN, XBOX_LOG_PATH, "%s: ftruncate: %s",
                          path, strerror(errno));
             close(fd);

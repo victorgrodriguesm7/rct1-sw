@@ -28,11 +28,16 @@
 #include <unistd.h>
 #include <sched.h>
 #include <fenv.h>
+#if !defined(__SWITCH__)
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <sys/resource.h>
+#endif
+#include <sys/stat.h>
 #include <limits.h>
-#if defined(__APPLE__)
+#if defined(__SWITCH__)
+#include <switch.h>
+#include <malloc.h>
+#elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #include <sys/stat.h>
 #include <mach/mach.h>
@@ -54,6 +59,127 @@ VOID  SetLastError(DWORD code)      { t_last_error = code; }
 /* Interlocked atomics                                                   */
 /* ===================================================================== */
 
+#if defined(__aarch64__)
+extern volatile int g_recomp_unaligned_atomic_lock;
+
+static inline void w32_a64_lock(void)
+{
+    while (__atomic_test_and_set(&g_recomp_unaligned_atomic_lock, __ATOMIC_ACQUIRE))
+        __asm__ __volatile__("yield" ::: "memory");
+}
+
+static inline void w32_a64_unlock(void)
+{
+    __atomic_clear(&g_recomp_unaligned_atomic_lock, __ATOMIC_RELEASE);
+}
+
+LONG InterlockedIncrement(volatile LONG *p)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG v = 0;
+    memcpy(&v, (const void *)p, sizeof(v));
+    v += 1;
+    memcpy((void *)p, &v, sizeof(v));
+    w32_a64_unlock();
+    return v;
+}
+
+LONG InterlockedDecrement(volatile LONG *p)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_sub_fetch(p, 1, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG v = 0;
+    memcpy(&v, (const void *)p, sizeof(v));
+    v -= 1;
+    memcpy((void *)p, &v, sizeof(v));
+    w32_a64_unlock();
+    return v;
+}
+
+LONG InterlockedExchange(volatile LONG *p, LONG v)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG prev = 0;
+    memcpy(&prev, (const void *)p, sizeof(prev));
+    memcpy((void *)p, &v, sizeof(v));
+    w32_a64_unlock();
+    return prev;
+}
+
+LONG InterlockedExchangeAdd(volatile LONG *p, LONG v)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG prev = 0;
+    memcpy(&prev, (const void *)p, sizeof(prev));
+    LONG next = prev + v;
+    memcpy((void *)p, &next, sizeof(next));
+    w32_a64_unlock();
+    return prev;
+}
+
+LONG InterlockedAnd(volatile LONG *p, LONG v)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_fetch_and(p, v, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG prev = 0;
+    memcpy(&prev, (const void *)p, sizeof(prev));
+    LONG next = prev & v;
+    memcpy((void *)p, &next, sizeof(next));
+    w32_a64_unlock();
+    return prev;
+}
+
+LONG InterlockedOr(volatile LONG *p, LONG v)
+{
+    if ((((uintptr_t)p) & 3u) == 0u)
+        return __atomic_fetch_or(p, v, __ATOMIC_SEQ_CST);
+    w32_a64_lock();
+    LONG prev = 0;
+    memcpy(&prev, (const void *)p, sizeof(prev));
+    LONG next = prev | v;
+    memcpy((void *)p, &next, sizeof(next));
+    w32_a64_unlock();
+    return prev;
+}
+
+LONG InterlockedCompareExchange(volatile LONG *p, LONG xchg, LONG cmp)
+{
+    if ((((uintptr_t)p) & 3u) == 0u) {
+        __atomic_compare_exchange_n(p, &cmp, xchg, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        return cmp;
+    }
+    w32_a64_lock();
+    LONG cur = 0;
+    memcpy(&cur, (const void *)p, sizeof(cur));
+    if (cur == cmp)
+        memcpy((void *)p, &xchg, sizeof(xchg));
+    w32_a64_unlock();
+    return cur;
+}
+
+LONGLONG InterlockedCompareExchange64(volatile LONGLONG *p, LONGLONG xchg, LONGLONG cmp)
+{
+    if ((((uintptr_t)p) & 7u) == 0u) {
+        __atomic_compare_exchange_n(p, &cmp, xchg, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        return cmp;
+    }
+    w32_a64_lock();
+    LONGLONG cur = 0;
+    memcpy(&cur, (const void *)p, sizeof(cur));
+    if (cur == cmp)
+        memcpy((void *)p, &xchg, sizeof(xchg));
+    w32_a64_unlock();
+    return cur;
+}
+#else
 LONG InterlockedIncrement(volatile LONG *p)        { return __atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST); }
 LONG InterlockedDecrement(volatile LONG *p)        { return __atomic_sub_fetch(p, 1, __ATOMIC_SEQ_CST); }
 LONG InterlockedExchange(volatile LONG *p, LONG v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }
@@ -73,6 +199,7 @@ LONGLONG InterlockedCompareExchange64(volatile LONGLONG *p, LONGLONG xchg, LONGL
     __atomic_compare_exchange_n(p, &cmp, xchg, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return cmp;
 }
+#endif
 
 PVOID InterlockedCompareExchangePointer(PVOID volatile *p, PVOID xchg, PVOID cmp)
 {
@@ -313,6 +440,11 @@ typedef struct w32_object {
     int             fd;
     SIZE_T          map_size;
     char           *file_path;
+#if defined(__SWITCH__)
+    Handle          nx_code_mem;
+    void           *nx_backing;
+    void           *nx_primary_view;
+#endif
 } w32_object;
 
 /* pseudo handles for "current thread"/"current process" */
@@ -609,6 +741,11 @@ void w32_handle_set_path(HANDLE h, const char *host_path)
  * there, -1 on failure; *after is the limit in force, read back. */
 int w32_raise_fd_limit(unsigned long long *before, unsigned long long *after)
 {
+#if defined(__SWITCH__)
+    if (before) *before = 256;
+    if (after)  *after  = 256;
+    return 0;
+#else
     struct rlimit rl;
     rlim_t was, want;
 
@@ -648,6 +785,7 @@ int w32_raise_fd_limit(unsigned long long *before, unsigned long long *after)
         return -1;
     if (after) *after = (unsigned long long)rl.rlim_cur;
     return rl.rlim_cur > was ? 1 : -1;
+#endif
 }
 
 BOOL CloseHandle(HANDLE h)
@@ -1030,7 +1168,11 @@ static DWORD_PTR process_mask_capture(void)
     }
 #endif
     if (!mask) {
+#if defined(__SWITCH__)
+        long n = 3; /* Nintendo Switch application cores 0-2 only */
+#else
         long n = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
         if (n < 1) n = 1;
         if (n >= (long)(8 * sizeof mask)) n = (long)(8 * sizeof mask) - 1;
         mask = ((DWORD_PTR)1 << n) - 1;
@@ -1055,6 +1197,18 @@ static void *thread_trampoline(void *arg)
             if (s_process_mask & ((DWORD_PTR)1 << i))
                 CPU_SET(i, &set);
         pthread_setaffinity_np(pthread_self(), sizeof set, &set);
+    }
+#elif defined(__SWITCH__)
+    /* Horizon safety: libnx pthreads default to core 0 / priority 59 (0x3B).
+     * Spread worker threads across cores 0-2 and NEVER schedule on OS core 3. */
+    {
+        static volatile LONG s_nx_core_rr = 0;
+        LONG slot = InterlockedIncrement(&s_nx_core_rr);
+        s32 core = (s32)((unsigned long)slot % 3u);
+        /* Use ideal=core with mask=0x07 (cores 0-2, NEVER core 3) so Horizon
+         * can immediately migrate runnable worker/timer/audio threads onto an
+         * idle core instead of starving them behind a busy guest loop. */
+        svcSetThreadCoreMask(CUR_THREAD_HANDLE, core, 0x07u);
     }
 #endif
 
@@ -1185,6 +1339,12 @@ BOOL SetThreadPriority(HANDLE h, int priority)
 {
     w32_object *o = (h == PSEUDO_CURRENT_THREAD) ? t_self_obj : obj_from_handle(h);
     if (o && o->kind == K_THREAD) o->priority = priority;
+#if defined(__SWITCH__)
+    if (h == PSEUDO_CURRENT_THREAD || (o && o == t_self_obj)) {
+        u32 nx_prio = (priority >= THREAD_PRIORITY_HIGHEST) ? 0x2Bu : 0x3Bu;
+        svcSetThreadPriority(CUR_THREAD_HANDLE, nx_prio);
+    }
+#endif
     return TRUE;   /* real RT priorities need privileges; tracked only */
 }
 
@@ -1218,6 +1378,20 @@ DWORD_PTR SetThreadAffinityMask(HANDLE h, DWORD_PTR mask)
         if (pthread_setaffinity_np(th, sizeof set, &set) != 0)
             return 0;
         return prev ? prev : mask;
+    }
+#elif defined(__SWITCH__)
+    {
+        /* Horizon strictly forbids core 3 (OS reserved): clamp mask to cores 0-2. */
+        u32 nx_mask = (u32)(mask & 0x7u);
+        if (!nx_mask) nx_mask = 0x1u;
+        s32 ideal = 0;
+        while (((nx_mask >> ideal) & 1u) == 0u && ideal < 2)
+            ideal++;
+        if (h == PSEUDO_CURRENT_THREAD || (o && o == t_self_obj)) {
+            svcSetThreadCoreMask(CUR_THREAD_HANDLE, ideal, nx_mask);
+            return (DWORD_PTR)nx_mask;
+        }
+        return (DWORD_PTR)nx_mask;
     }
 #else
     /* No thread affinity on this host: macOS has only affinity tags, a
@@ -1475,6 +1649,7 @@ SIZE_T HeapSize(HANDLE heap, DWORD flags, LPCVOID mem)
 /* Virtual memory                                                        */
 /* ===================================================================== */
 
+#if !defined(__SWITCH__)
 static int prot_from_page(DWORD protect)
 {
     switch (protect & 0xFF) {
@@ -1487,6 +1662,7 @@ static int prot_from_page(DWORD protect)
     default:                     return PROT_READ | PROT_WRITE;
     }
 }
+#endif
 
 #if defined(__APPLE__)
 /* Darwin has no MAP_FIXED_NOREPLACE, and the two mmap options are both wrong
@@ -1543,6 +1719,74 @@ size_t view_take(const void *addr);
 
 LPVOID VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocationType, DWORD protect)
 {
+#if defined(__SWITCH__)
+    SIZE_T aligned = (size + 0xFFFu) & ~(SIZE_T)0xFFFu;
+    if (aligned == 0) aligned = 0x1000u;
+
+    /* Pure address-space reservation (e.g. xbox_MemoryLayoutInit's 1.8 GB / 4 GB
+     * guest span): reserve virtual address space in Horizon's ASLR region without
+     * backing physical RAM! Always reserve a full 4 GiB window when the caller
+     * reserves a large guest span (>= 1 GiB) so high Xbox apertures (0xF0000000
+     * tiled, 0xFD000000 NV2A, 0xFE800000 MCPX, 0xFF000000 flash) can never
+     * collide with libnx heap/stack/TLS above the 1.8 GB mirror span. */
+    if ((allocationType & MEM_RESERVE) && !(allocationType & MEM_COMMIT) && !address) {
+        SIZE_T res_size = (aligned >= 0x40000000ULL && aligned < 0x100000000ULL)
+                              ? (SIZE_T)0x100000000ULL
+                              : aligned;
+        virtmemLock();
+        void *p = virtmemFindAslr(res_size, 0x10000u);
+        if (p)
+            virtmemAddReservation(p, res_size);
+        virtmemUnlock();
+        if (!p) {
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            return NULL;
+        }
+        view_register(p, res_size);
+        return p;
+    }
+
+    /* Fixed-address commit inside the reserved guest window (NV2A, MCPX,
+     * launch stack, etc.): back with svcCreateCodeMemory + MapOwner. */
+    if (address) {
+        if ((allocationType & MEM_COMMIT) && !(allocationType & MEM_RESERVE)) {
+            u32 perm = (protect == PAGE_NOACCESS) ? Perm_None : Perm_Rw;
+            if (R_SUCCEEDED(svcSetMemoryPermission(address, aligned, perm)))
+                return address;
+        }
+        void *backing = memalign(0x1000u, aligned);
+        if (!backing) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+        memset(backing, 0, aligned);
+        Handle cm = INVALID_HANDLE;
+        if (R_FAILED(svcCreateCodeMemory(&cm, backing, aligned))) {
+            free(backing);
+            SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+            return NULL;
+        }
+        u32 perm = (protect == PAGE_NOACCESS) ? Perm_None : Perm_Rw;
+        if (R_FAILED(svcControlCodeMemory(cm, CodeMapOperation_MapOwner, address, aligned, perm))) {
+            svcCloseHandle(cm);
+            free(backing);
+            SetLastError(ERROR_INVALID_ADDRESS);
+            return NULL;
+        }
+        /* Horizon's svcCreateCodeMemory/MapOwner scrubs pages to 0xFF; zero
+         * after mapping so committed pages match Win32/mmap zero-fill. */
+        if (perm != Perm_None)
+            memset(address, 0, aligned);
+        view_register(address, aligned);
+        return address;
+    }
+
+    void *p = memalign(0x1000u, aligned);
+    if (!p) {
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return NULL;
+    }
+    memset(p, 0, aligned);
+    view_register(p, aligned);
+    return p;
+#else
     int prot  = prot_from_page(protect);
     int flags = MAP_PRIVATE | MAP_ANONYMOUS;
 
@@ -1584,10 +1828,17 @@ LPVOID VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocationType, DWORD pro
     }
 #endif
     return p;
+#endif
 }
 
 BOOL VirtualFree(LPVOID address, SIZE_T size, DWORD freeType)
 {
+#if defined(__SWITCH__)
+    (void)address;
+    (void)size;
+    (void)freeType;
+    return TRUE;
+#else
     if (freeType & MEM_RELEASE) {
         /* Win32 MEM_RELEASE passes size 0 and frees the whole allocation, so
          * the length comes from the registry VirtualAlloc filled in. Returning
@@ -1602,12 +1853,19 @@ BOOL VirtualFree(LPVOID address, SIZE_T size, DWORD freeType)
     if (freeType & MEM_DECOMMIT)
         return mprotect(address, size, PROT_NONE) == 0;
     return TRUE;
+#endif
 }
 
 BOOL VirtualProtect(LPVOID address, SIZE_T size, DWORD newProtect, PDWORD oldProtect)
 {
     if (oldProtect) *oldProtect = PAGE_READWRITE;
+#if defined(__SWITCH__)
+    u32 perm = (newProtect == PAGE_NOACCESS) ? Perm_None : Perm_Rw;
+    SIZE_T aligned = (size + 0xFFFu) & ~(SIZE_T)0xFFFu;
+    return R_SUCCEEDED(svcSetMemoryPermission(address, aligned, perm)) ? TRUE : FALSE;
+#else
     return mprotect(address, size, prot_from_page(newProtect)) == 0;
+#endif
 }
 
 /* ===================================================================== */
@@ -2024,6 +2282,7 @@ size_t view_take(const void *addr)
     return len;
 }
 
+#if !defined(__SWITCH__)
 /* An unnamed file descriptor that ftruncate and mmap both accept. Linux has
  * memfd_create for this; elsewhere an immediately-unlinked temp file does. */
 static int anon_map_fd(const char *name)
@@ -2043,6 +2302,7 @@ static int anon_map_fd(const char *name)
     return memfd_create(name ? name : "xbox_map", 0);
 #endif
 }
+#endif
 
 HANDLE CreateFileMappingA(HANDLE file, LPSECURITY_ATTRIBUTES sa, DWORD protect,
                           DWORD maxSizeHigh, DWORD maxSizeLow, LPCSTR name)
@@ -2051,6 +2311,31 @@ HANDLE CreateFileMappingA(HANDLE file, LPSECURITY_ATTRIBUTES sa, DWORD protect,
     SIZE_T size = ((SIZE_T)maxSizeHigh << 32) | maxSizeLow;
     if (size == 0) { SetLastError(ERROR_INVALID_PARAMETER); return NULL; }
 
+#if defined(__SWITCH__)
+    /* Horizon safety: allocate guest RAM via svcCreateCodeMemory +
+     * svcControlCodeMemory (shared memory may fail/abort in title takeover). */
+    (void)name;
+    SIZE_T aligned = (size + 0xFFFu) & ~(SIZE_T)0xFFFu;
+    void *backing = memalign(0x1000u, aligned);
+    if (!backing) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    memset(backing, 0, aligned);
+
+    Handle code_mem = INVALID_HANDLE;
+    Result rc = svcCreateCodeMemory(&code_mem, backing, aligned);
+    if (R_FAILED(rc)) {
+        free(backing);
+        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return NULL;
+    }
+
+    w32_object *o = obj_alloc(K_FILEMAP);
+    o->fd              = -1;
+    o->map_size        = aligned;
+    o->nx_code_mem     = code_mem;
+    o->nx_backing      = backing;
+    o->nx_primary_view = NULL;
+    return obj_handle(o);
+#else
     int fd = anon_map_fd(name);
     if (fd < 0) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
     if (ftruncate(fd, (off_t)size) != 0) {
@@ -2063,6 +2348,7 @@ HANDLE CreateFileMappingA(HANDLE file, LPSECURITY_ATTRIBUTES sa, DWORD protect,
     o->fd       = fd;
     o->map_size = size;
     return obj_handle(o);
+#endif
 }
 
 HANDLE CreateFileMappingW(HANDLE file, LPSECURITY_ATTRIBUTES sa, DWORD protect,
@@ -2080,6 +2366,63 @@ LPVOID MapViewOfFileEx(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow
 
     off_t  off = ((off_t)offHigh << 32) | offLow;
     SIZE_T len = count ? count : (o->map_size - (SIZE_T)off);
+#if defined(__SWITCH__)
+    (void)access;
+    SIZE_T aligned = (len + 0xFFFu) & ~(SIZE_T)0xFFFu;
+    void *target = baseAddr;
+    if (!o->nx_primary_view) {
+        /* Reserve a full 4 GiB ASLR window when the caller lets the OS choose,
+         * so 0x0, 0x80000000 (contiguous), 0xFD000000 (NV2A), and 0xFE800000
+         * (MCPX) all fit cleanly inside Horizon's ASLR region. */
+        if (!target) {
+            virtmemLock();
+            target = virtmemFindAslr(0x100000000ULL, 0x10000u);
+            if (target)
+                virtmemAddReservation(target, 0x100000000ULL);
+            virtmemUnlock();
+        }
+        if (!target) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+        Result rc = svcControlCodeMemory(o->nx_code_mem, CodeMapOperation_MapOwner,
+                                         target, aligned, Perm_Rw);
+        if (R_FAILED(rc)) {
+            SetLastError(ERROR_INVALID_ADDRESS);
+            return NULL;
+        }
+        /* Horizon scrubs CodeMemory pages to 0xFF on MapOwner; zero the view
+         * so guest RAM starts clean like Win32 CreateFileMapping/mmap. */
+        memset(target, 0, aligned);
+        o->nx_primary_view = target;
+        view_register(target, aligned);
+        return target;
+    }
+    /* Secondary / alias mirror view (e.g. 0x80000000 Xbox contiguous window):
+     * try svcMapMemory first; if Horizon rejects cross-region aliasing, map a
+     * dedicated RW CodeMemory slice at the exact requested offset so contiguous
+     * allocations remain writable inside the 4 GiB guest window. */
+    if (!target) {
+        virtmemLock();
+        target = virtmemFindAslr(aligned, 0x10000u);
+        virtmemUnlock();
+    }
+    if (!target) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    Result rc = svcMapMemory(target, (void *)((uintptr_t)o->nx_primary_view + (uintptr_t)off), aligned);
+    if (R_FAILED(rc)) {
+        void *backing = memalign(0x1000u, aligned);
+        if (!backing) { SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+        memset(backing, 0, aligned);
+        Handle cm = INVALID_HANDLE;
+        if (R_FAILED(svcCreateCodeMemory(&cm, backing, aligned)) ||
+            R_FAILED(svcControlCodeMemory(cm, CodeMapOperation_MapOwner, target, aligned, Perm_Rw))) {
+            if (cm != INVALID_HANDLE) svcCloseHandle(cm);
+            free(backing);
+            SetLastError(ERROR_INVALID_ADDRESS);
+            return NULL;
+        }
+        memset(target, 0, aligned);
+    }
+    view_register(target, aligned);
+    return target;
+#else
     int prot   = PROT_READ | ((access != FILE_MAP_READ) ? PROT_WRITE : 0);
     int flags  = MAP_SHARED;
     int placeholder = 0;
@@ -2126,6 +2469,7 @@ LPVOID MapViewOfFileEx(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow
     }
     view_register(p, len);
     return p;
+#endif
 }
 
 LPVOID MapViewOfFile(HANDLE mapping, DWORD access, DWORD offHigh, DWORD offLow, SIZE_T count)
@@ -2137,7 +2481,11 @@ BOOL UnmapViewOfFile(LPCVOID baseAddr)
 {
     size_t len = view_take(baseAddr);
     if (len == 0) return FALSE;
+#if defined(__SWITCH__)
+    return TRUE;
+#else
     return munmap((void *)baseAddr, len) == 0;
+#endif
 }
 
 /* ===================================================================== */
@@ -2236,6 +2584,14 @@ BOOL GlobalMemoryStatusEx(LPMEMORYSTATUSEX b)
     b->ullAvailPhys     = avail;
     b->ullTotalPageFile = b->ullTotalPhys + (ULONGLONG)swap.xsu_total;
     b->ullAvailPageFile = b->ullAvailPhys + (ULONGLONG)swap.xsu_avail;
+#elif defined(__SWITCH__)
+    u64 total_mem = 0, used_mem = 0;
+    svcGetInfo(&total_mem, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+    svcGetInfo(&used_mem, InfoType_UsedMemorySize, CUR_PROCESS_HANDLE, 0);
+    b->ullTotalPhys     = (ULONGLONG)total_mem;
+    b->ullAvailPhys     = (ULONGLONG)(total_mem > used_mem ? total_mem - used_mem : 0);
+    b->ullTotalPageFile = b->ullTotalPhys;
+    b->ullAvailPageFile = b->ullAvailPhys;
 #else
     struct sysinfo si;
     if (sysinfo(&si) != 0) return FALSE;
@@ -2264,9 +2620,13 @@ void *_aligned_malloc(SIZE_T size, SIZE_T alignment)
     /* round alignment up to a power of two */
     SIZE_T a = sizeof(void *);
     while (a < alignment) a <<= 1;
+#if defined(__SWITCH__)
+    return memalign(a, size ? size : 1);
+#else
     void *p = NULL;
     if (posix_memalign(&p, a, size ? size : 1) != 0) return NULL;
     return p;
+#endif
 }
 
 void _aligned_free(void *ptr) { free(ptr); }
@@ -2318,6 +2678,22 @@ WCHAR *xbox_wcscpy(WCHAR *dst, const WCHAR *src)
 /* Time conversion                                                        */
 /* ===================================================================== */
 
+#if defined(__SWITCH__)
+static time_t nx_timegm(const struct tm *tm)
+{
+    int64_t y = (int64_t)tm->tm_year + 1900;
+    unsigned m = (unsigned)(tm->tm_mon + 1);
+    unsigned d = (unsigned)tm->tm_mday;
+    y -= (m <= 2);
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    unsigned yoe = (unsigned)(y - era * 400);
+    unsigned doy = (153u * (m + (m > 2 ? (unsigned)-3 : 9u)) + 2u) / 5u + d - 1u;
+    unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+    int64_t days = era * 146097 + (int64_t)doe - 719468;
+    return (time_t)(days * 86400 + tm->tm_hour * 3600 + tm->tm_min * 60 + tm->tm_sec);
+}
+#endif
+
 BOOL SystemTimeToFileTime(const SYSTEMTIME *st, LPFILETIME ft)
 {
     struct tm tm;
@@ -2328,7 +2704,11 @@ BOOL SystemTimeToFileTime(const SYSTEMTIME *st, LPFILETIME ft)
     tm.tm_hour = st->wHour;
     tm.tm_min  = st->wMinute;
     tm.tm_sec  = st->wSecond;
+#if defined(__SWITCH__)
+    time_t t = nx_timegm(&tm);
+#else
     time_t t = timegm(&tm);
+#endif
     ULONGLONG ticks = FILETIME_EPOCH_DIFF
                     + (ULONGLONG)t * 10000000ULL
                     + (ULONGLONG)st->wMilliseconds * 10000ULL;

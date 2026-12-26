@@ -32,6 +32,9 @@
 #include "platform/host_time.h"
 #include "recomp_icall_feedback.h"
 #include <stdio.h>
+#if defined(__SWITCH__)
+#include <switch.h>
+#endif
 /* stdlib.h is load-bearing, not tidiness. Without it C89 implicit declaration
  * makes malloc return `int`, so bridge_spawn_thread truncated its heap pointer
  * to 32 bits and sign-extended it into a `struct bridge_thread_start *`. Every
@@ -3955,6 +3958,12 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
     int slot = xbox_worker_stack_alloc();
 
     (void)unused;
+#if defined(__SWITCH__)
+    /* Elevate timer/vblank/DPC thread above normal guest threads (0x3B) but
+     * below audio (0x2A/0x2B), with affinity across cores 0-2 (never core 3). */
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2E);
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, 0x07u);
+#endif
     if (slot < 0) {
         fprintf(stderr, "  [KERNEL] timer thread has no worker stack; "
                         "timer DPCs will not run\n");
@@ -4995,29 +5004,39 @@ static void bridge_NtReadFile(void)
 
     /* What a read actually delivered. A decoder that rejects its input cannot
      * say whether the bytes were wrong or the read was, and the two look
-     * identical from inside the title -- the first bytes settle it. */
+     * identical from inside the title -- the first bytes settle it.
+     * On Switch, rate-limit routine successful reads (first 32, or errors,
+     * or RECOMP_FILE_TRACE=1) and avoid per-read fflush(stderr) to SD card. */
     {
         const uint8_t *p = (const uint8_t *)XBOX_TO_NATIVE(buffer_va);
         uint32_t got = (uint32_t)ios.Information;
-        /* The offset matters as much as the length. A title streaming a pack
-         * file reads sector-aligned chunks, so the first bytes belong to
-         * whatever precedes the file it actually wants, and a read that stops
-         * early looks identical to one that never started -- until you can
-         * see where each one landed. */
-        if (poff)
-            fprintf(stderr, "  [READ] from=0x%08X ev=%08X apc=%08X @%lld want=%u got=%u st=0x%08X  %02X %02X %02X %02X\n",
-                    g_xbox_kernel_caller, STACK_ARG(1), STACK_ARG(2),
-                    (long long)off.QuadPart, length, got,
-                    (uint32_t)ios.Status,
-                    got > 0 ? p[0] : 0, got > 1 ? p[1] : 0,
-                    got > 2 ? p[2] : 0, got > 3 ? p[3] : 0);
-        else
-            fprintf(stderr, "  [READ] from=0x%08X @seq want=%u got=%u st=0x%08X  %02X %02X %02X %02X\n",
-                    g_xbox_kernel_caller,
-                    length, got, (uint32_t)ios.Status,
-                    got > 0 ? p[0] : 0, got > 1 ? p[1] : 0,
-                    got > 2 ? p[2] : 0, got > 3 ? p[3] : 0);
-        fflush(stderr);
+#if defined(__SWITCH__)
+        static unsigned s_nx_read_logs = 0;
+        static int s_nx_file_trace = -1;
+        if (s_nx_file_trace < 0)
+            s_nx_file_trace = getenv("RECOMP_FILE_TRACE") != NULL;
+        int log_this = s_nx_file_trace || ((uint32_t)ios.Status != 0u) || (++s_nx_read_logs <= 32u);
+#else
+        int log_this = 1;
+#endif
+        if (log_this) {
+            if (poff)
+                fprintf(stderr, "  [READ] from=0x%08X ev=%08X apc=%08X @%lld want=%u got=%u st=0x%08X  %02X %02X %02X %02X\n",
+                        g_xbox_kernel_caller, STACK_ARG(1), STACK_ARG(2),
+                        (long long)off.QuadPart, length, got,
+                        (uint32_t)ios.Status,
+                        got > 0 ? p[0] : 0, got > 1 ? p[1] : 0,
+                        got > 2 ? p[2] : 0, got > 3 ? p[3] : 0);
+            else
+                fprintf(stderr, "  [READ] from=0x%08X @seq want=%u got=%u st=0x%08X  %02X %02X %02X %02X\n",
+                        g_xbox_kernel_caller,
+                        length, got, (uint32_t)ios.Status,
+                        got > 0 ? p[0] : 0, got > 1 ? p[1] : 0,
+                        got > 2 ? p[2] : 0, got > 3 ? p[3] : 0);
+#if !defined(__SWITCH__)
+            fflush(stderr);
+#endif
+        }
     }
     bridge_write_iostatus(iostatus, ios.Status, (uint32_t)ios.Information);
     bridge_complete_file_io(STACK_ARG(1), STACK_ARG(2), STACK_ARG(3),
@@ -5497,6 +5516,12 @@ static void bridge_NtDeviceIoControlFile(void)
         size.QuadPart = 0;
         if (h && h != INVALID_HANDLE_VALUE)
             GetFileSizeEx(h, &size);
+#if defined(__SWITCH__)
+        /* Switch SD cards keep Partition*.img at 4 KB placeholders; report
+         * the logical 750 MB Xbox cache partition size to XapiFormatFATVolumeEx. */
+        if (size.QuadPart < 786432000LL)
+            size.QuadPart = 786432000LL;
+#endif
         BRIDGE_MEM32(out_va +  0) = 0;                       /* StartingOffset */
         BRIDGE_MEM32(out_va +  4) = 0;
         BRIDGE_MEM32(out_va +  8) = (uint32_t)size.LowPart;  /* PartitionLength */

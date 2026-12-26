@@ -702,7 +702,12 @@ static LONG CALLBACK ac97_write_veh(PEXCEPTION_POINTERS ep)
 #else
 #include "../platform/mmio_decode_x86_64.h"
 #endif
+#if defined(__SWITCH__)
+#include <switch/result.h>
+#include <switch/kernel/svc.h>
+#else
 #include <sys/mman.h>
+#endif
 static size_t g_ac97_hsize;    /* host page: 16 KB on arm64 Darwin */
 
 static uint64_t ac97_posix_rd(void *dev, uint32_t off, int size)
@@ -745,7 +750,11 @@ int xbox_Ac97PosixFault(void *ucv, uintptr_t fault)
         ;
     /* Not opened: the emulated store would fault again on this thread,
      * which holds the lock it would then spin on. Let it be reported. */
+#if defined(__SWITCH__)
+    if (R_FAILED(svcSetMemoryPermission(g_ac97_page, g_ac97_hsize, Perm_Rw))) {
+#else
     if (mprotect(g_ac97_page, g_ac97_hsize, PROT_READ | PROT_WRITE) != 0) {
+#endif
         __atomic_store_n(&g_ac97_posix_lock, 0, __ATOMIC_RELEASE);
         return 0;
     }
@@ -760,7 +769,11 @@ int xbox_Ac97PosixFault(void *ucv, uintptr_t fault)
 #endif
     if (ok)
         ac97_clear_reset_bits();
+#if defined(__SWITCH__)
+    svcSetMemoryPermission(g_ac97_page, g_ac97_hsize, Perm_R);
+#else
     mprotect(g_ac97_page, g_ac97_hsize, PROT_READ);
+#endif
     __atomic_store_n(&g_ac97_posix_lock, 0, __ATOMIC_RELEASE);
     return ok;
 }
@@ -785,12 +798,27 @@ static void ac97_arm_write_trap(void)
     return;
 #endif
     g_ac97_page = (char *)g_mcpx_memory + AC97_NABM_OFFSET;
+#if defined(__SWITCH__)
+    (void)old;
+    g_ac97_hsize = 4096u;
+    fprintf(stderr, "  AC97: bus-master writes served via software MMIO at 0x%08X\n",
+            XBOX_MCPX_BASE + AC97_NABM_OFFSET);
+    return;
+#endif
 #if !defined(_WIN32) && defined(__aarch64__)
     (void)old;
+#if defined(__SWITCH__)
+    g_ac97_hsize = 4096u;
+#else
     g_ac97_hsize = (size_t)sysconf(_SC_PAGESIZE);
+#endif
     if (g_ac97_hsize < AC97_TRAP_BYTES)
         g_ac97_hsize = AC97_TRAP_BYTES;
+#if defined(__SWITCH__)
+    if (R_FAILED(svcSetMemoryPermission(g_ac97_page, g_ac97_hsize, Perm_R))) {
+#else
     if (mprotect(g_ac97_page, g_ac97_hsize, PROT_READ) != 0) {
+#endif
         g_ac97_page = NULL;
         fprintf(stderr, "  AC97: could not arm the bus-master write trap;"
                         " a channel reset will spin\n");
@@ -840,6 +868,89 @@ static void ac97_arm_write_trap(void)
 #define MMIO_APU_END  0xFE880000u
 
 extern MCPXAPUState *g_apu_state;   /* apu_mmio_hook.c; NULL until audio is up */
+
+/* Software-dispatched MMIO read/write for platforms (e.g. Nintendo Switch)
+ * where hardware driver sections route MMIO accesses without page-fault traps. */
+uint8_t xbox_SoftMmioRead8(uint32_t va)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state)
+        return (uint8_t)mcpx_apu_mmio_read(g_apu_state, va - MMIO_APU_BASE, 1);
+    if (xbox_OhciOwnsAddress(va))
+        return (uint8_t)xbox_OhciSoftRead(va, 1);
+    return *(volatile uint8_t *)((uintptr_t)va + g_memory_offset);
+}
+
+uint16_t xbox_SoftMmioRead16(uint32_t va)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state)
+        return (uint16_t)mcpx_apu_mmio_read(g_apu_state, va - MMIO_APU_BASE, 2);
+    if (xbox_OhciOwnsAddress(va))
+        return (uint16_t)xbox_OhciSoftRead(va, 2);
+    return *(volatile uint16_t *)((uintptr_t)va + g_memory_offset);
+}
+
+uint32_t xbox_SoftMmioRead32(uint32_t va)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state)
+        return (uint32_t)mcpx_apu_mmio_read(g_apu_state, va - MMIO_APU_BASE, 4);
+    if (xbox_OhciOwnsAddress(va))
+        return (uint32_t)xbox_OhciSoftRead(va, 4);
+    return *(volatile uint32_t *)((uintptr_t)va + g_memory_offset);
+}
+
+void xbox_SoftMmioWrite8(uint32_t va, uint8_t val)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state) {
+        mcpx_apu_mmio_write(g_apu_state, va - MMIO_APU_BASE, val, 1);
+        return;
+    }
+    if (va >= (XBOX_MCPX_BASE + AC97_NABM_OFFSET) && va < (XBOX_MCPX_BASE + AC97_NABM_OFFSET + 0x1000u)) {
+        *(volatile uint8_t *)((uintptr_t)va + g_memory_offset) = val;
+        ac97_clear_reset_bits();
+        return;
+    }
+    if (xbox_OhciOwnsAddress(va)) {
+        xbox_OhciSoftWrite(va, val, 1);
+        return;
+    }
+    *(volatile uint8_t *)((uintptr_t)va + g_memory_offset) = val;
+}
+
+void xbox_SoftMmioWrite16(uint32_t va, uint16_t val)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state) {
+        mcpx_apu_mmio_write(g_apu_state, va - MMIO_APU_BASE, val, 2);
+        return;
+    }
+    if (va >= (XBOX_MCPX_BASE + AC97_NABM_OFFSET) && va < (XBOX_MCPX_BASE + AC97_NABM_OFFSET + 0x1000u)) {
+        *(volatile uint16_t *)((uintptr_t)va + g_memory_offset) = val;
+        ac97_clear_reset_bits();
+        return;
+    }
+    if (xbox_OhciOwnsAddress(va)) {
+        xbox_OhciSoftWrite(va, val, 2);
+        return;
+    }
+    *(volatile uint16_t *)((uintptr_t)va + g_memory_offset) = val;
+}
+
+void xbox_SoftMmioWrite32(uint32_t va, uint32_t val)
+{
+    if (va >= MMIO_APU_BASE && va < MMIO_APU_BASE + 0x00030000u && g_apu_state) {
+        mcpx_apu_mmio_write(g_apu_state, va - MMIO_APU_BASE, val, 4);
+        return;
+    }
+    if (va >= (XBOX_MCPX_BASE + AC97_NABM_OFFSET) && va < (XBOX_MCPX_BASE + AC97_NABM_OFFSET + 0x1000u)) {
+        *(volatile uint32_t *)((uintptr_t)va + g_memory_offset) = val;
+        ac97_clear_reset_bits();
+        return;
+    }
+    if (xbox_OhciOwnsAddress(va)) {
+        xbox_OhciSoftWrite(va, val, 4);
+        return;
+    }
+    *(volatile uint32_t *)((uintptr_t)va + g_memory_offset) = val;
+}
 
 /* The guest VA a host fault address names. Only an address inside the 4 GB
  * guest window names one: truncating the offset to 32 bits would let a host
@@ -1799,11 +1910,13 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
          * lost-command race.
          *
          * The advance now happens after the scan, further down, which is
-         * also the only ordering that gives the title real back-pressure. */
-        fence_mirrors_tick();
+         * also the only ordering that gives the title real back-pressure.
+         * fence_mirrors_tick() and counter_mirrors_tick() likewise run after
+         * the scan so D3D never sees a fence complete (and overwrites inline
+         * DrawPrimitiveUP / pushbuffer commands) before nv2a_pb_scan finishes
+         * executing them. */
         dsp_ack_tick();
         poke_tick();
-        counter_mirrors_tick();
         frame_counters_tick();
         framebuffer_probe_tick();
 
@@ -1933,6 +2046,19 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
                             g == put ? "" : "  (GPU behind)");
                     fflush(stderr);
                 }
+            }
+            /* Mirror GPU completion fences and frame counters only after any
+             * pending pushbuffer segment above has been executed and GET has
+             * caught up to PUT. Once nv2a_pb_exec is servicing 0x1D70
+             * (BACK_END_WRITE_SEMAPHORE_RELEASE) directly from the pushbuffer,
+             * skip fence_mirrors_tick() so un-kicked fences are never completed
+             * prematurely (which lets D3D overwrite reused dynamic VBs before
+             * the GPU executes the preceding draw). */
+            if (!flip_held) {
+                extern int nv2a_pb_semaphore_active(void);
+                if (!nv2a_pb_semaphore_active())
+                    fence_mirrors_tick();
+                counter_mirrors_tick();
             }
         }
         if (s_nv2a_trace) {
@@ -2475,6 +2601,9 @@ static LONG CALLBACK watch_veh(PEXCEPTION_POINTERS ep)
  * so the fields of one heap object can be watched at once. Writes through
  * the contiguous-window alias go to a different host mapping and are not
  * trapped. */
+#if defined(__SWITCH__)
+static int watch_posix_arm(void) { return 0; }
+#else
 #include <signal.h>
 #include <sys/mman.h>
 #include <dlfcn.h>
@@ -2641,6 +2770,7 @@ static int watch_posix_arm(void)
     fflush(stderr);
     return 1;
 }
+#endif /* !__SWITCH__ */
 #endif /* !_WIN32 */
 
 /* The target, which may be reached through pointers that do not exist yet.
@@ -2952,6 +3082,9 @@ RECOMP_TLS int g_df = 0;
  * always set and IF is on, as in any guest thread the kernel schedules. */
 RECOMP_TLS uint32_t g_eflags = 0x00000202u;
 
+/* Shared spinlock for AArch64 unaligned x86 `lock` atomic fallback. */
+volatile int g_recomp_unaligned_atomic_lock = 0;
+
 /* ICALL trace ring buffer */
 volatile uint32_t g_icall_trace[16] = {0};
 volatile uint32_t g_icall_trace_idx = 0;
@@ -3176,6 +3309,8 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
         long host_page;
         GetSystemInfo(&si);
         host_page = (long)si.dwPageSize;
+#elif defined(__SWITCH__)
+        long host_page = 4096;
 #else
         long host_page = sysconf(_SC_PAGESIZE);
 #endif
@@ -3785,6 +3920,12 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
                  * that faulted at 0xFE830B78 with no way to resume. Plain
                  * memory keeps what the title writes. */
                 enum { APU_TRAP_BYTES = 0x00030000 };
+#if defined(__SWITCH__)
+                g_apu_mmio_trapped = 1;
+                fprintf(stderr, "  APU: 0x%08X..0x%08X served via software MMIO"
+                                " (GP/EP DSP memory left as RAM)\n",
+                        XBOX_MCPX_BASE, XBOX_MCPX_BASE + APU_TRAP_BYTES);
+#else
                 DWORD old_protect;
                 if (VirtualProtect((char *)g_mcpx_memory, APU_TRAP_BYTES,
                                    PAGE_NOACCESS, &old_protect))
@@ -3793,6 +3934,7 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
                     fprintf(stderr, "  APU: 0x%08X..0x%08X trapped for MMIO"
                                     " (GP/EP DSP memory left as RAM)\n",
                             XBOX_MCPX_BASE, XBOX_MCPX_BASE + APU_TRAP_BYTES);
+#endif
                 *(volatile uint32_t *)((char *)g_mcpx_memory
                                        + MCPX_AC97_CODEC_STATUS)
                     |= MCPX_AC97_CODEC_READY;
@@ -3922,6 +4064,7 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
         uint64_t tiled_lo = XBOX_TILED_BASE;
         uint64_t tiled_hi = tiled_lo + xbox_TiledApertureSize();
 
+#if !defined(__SWITCH__)
         for (int m = 0; m < XBOX_NUM_MIRRORS; m++) {
             uintptr_t mirror_base = (uintptr_t)g_memory_base +
                                     (uintptr_t)(m + 1) * g_memory_size;
@@ -3972,6 +4115,12 @@ BOOL xbox_MemoryLayoutInit(const void *xbe_data, size_t xbe_size)
         fprintf(stderr, "  RAM mirror: %d/%d views mapped (covers %d MB)\n",
                 mirrors_ok, XBOX_NUM_MIRRORS,
                 (int)((mirrors_ok + 1) * g_memory_size / (1024 * 1024)));
+#else
+        (void)mirrors_ok;
+        (void)tiled_lo;
+        (void)tiled_hi;
+        fprintf(stderr, "  RAM mirror: skipped on Switch (saves 1.8 GB physical RAM)\n");
+#endif
     }
 
     /* Guest address space above the mirrors, for titles that ask for a specific
@@ -5041,8 +5190,22 @@ uint32_t xbox_PhysRamAlias(void)
             fprintf(stderr, "  Physical names: heap pages below 64 MB alias"
                             " into the first RAM mirror\n");
     }
+#if defined(__SWITCH__)
+    /* On Switch, RAM mirror views are skipped to avoid consuming 1.8 GB of
+     * physical RAM (Horizon svcMapMemory does not alias across CodeMemory).
+     * Keeping the logical alias tag (+g_memory_size) still separates heap
+     * physical names from contiguous-window physical addresses (0..64 MB):
+     * APU (mcpx_apu_phys), OHCI (bus_resolve), and NV2A (dma_resolve) all
+     * fold [alias, alias + 64 MB) straight back to low RAM without touching
+     * any mirror view. Without this, heap allocations below 64 MB collide
+     * with DirectSound's contiguous voice array (0x03C28000) in mcpx_apu_phys,
+     * corrupting voice descriptors/PCM and crashing DSOUND on idle voice 0. */
+    return alias && g_memory_size >= XBOX_CONTIG_SIZE &&
+           g_memory_size <= 2u * XBOX_CONTIG_SIZE ? (uint32_t)g_memory_size : 0;
+#else
     return alias && g_mirror_views[0] && g_memory_size >= XBOX_CONTIG_SIZE &&
            g_memory_size <= 2u * XBOX_CONTIG_SIZE ? (uint32_t)g_memory_size : 0;
+#endif
 }
 
 uint32_t xbox_PhysRamName(uint32_t va)

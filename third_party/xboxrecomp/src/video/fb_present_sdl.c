@@ -42,7 +42,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if !defined(__SWITCH__)
 #include <sys/resource.h>
+#endif
 #include <time.h>
 
 #include "video_player.h"
@@ -76,6 +78,40 @@ static volatile int    s_wake_pending;
 static volatile int    s_in_present;         /* executor inside Present */
 static volatile uint32_t s_fb_va, s_fb_pitch; /* AvSetDisplayMode surface */
 
+/* Direct OpenGL ES 2.0 backend handoff (Switch hardware NV2A backend). */
+static int           s_direct_gl = 0;
+static SDL_Window   *s_gl_win = NULL;
+static SDL_GLContext s_gl_ctx = NULL;
+static volatile int  s_gl_ready = 0;
+
+void xbox_FramebufferWindowSetDirectGL(int enabled)
+{
+    s_direct_gl = enabled ? 1 : 0;
+}
+
+int xbox_FramebufferWindowAcquireGL(void)
+{
+    if (!__atomic_load_n(&s_gl_ready, __ATOMIC_ACQUIRE) || !s_gl_win || !s_gl_ctx)
+        return 0;
+    return SDL_GL_MakeCurrent(s_gl_win, s_gl_ctx) == 0 ? 1 : 0;
+}
+
+void xbox_FramebufferWindowSwapGL(void)
+{
+    if (s_gl_win && __atomic_load_n(&s_running, __ATOMIC_ACQUIRE))
+        SDL_GL_SwapWindow(s_gl_win);
+}
+
+void xbox_FramebufferWindowGetDrawableSize(int *out_w, int *out_h)
+{
+    if (s_gl_win)
+        SDL_GL_GetDrawableSize(s_gl_win, out_w, out_h);
+    else {
+        if (out_w) *out_w = 1280;
+        if (out_h) *out_h = 720;
+    }
+}
+
 /* Counted at the flip, read once a second for the title bar. */
 static uint64_t s_flips;
 static uint32_t s_frame_draws;
@@ -97,6 +133,25 @@ void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch)
 /* ponytail: the SDL window shows the surface unscaled; 2x2 anti-aliased
  * surfaces (#162) come through at twice the height until it honours this. */
 void xbox_FramebufferWindowSetAA(uint32_t sy) { (void)sy; }
+
+#if defined(__SWITCH__)
+__attribute__((weak)) extern void rct1sw_nx_poll_touch(void);
+#endif
+
+static uint32_t s_preferred_w = 0, s_preferred_h = 0;
+void xbox_FramebufferWindowSetPreferredSize(uint32_t w, uint32_t h)
+{
+    s_preferred_w = w;
+    s_preferred_h = h;
+}
+
+typedef void (*xbox_fb_pointer_cb_t)(int x, int y, int win_w, int win_h,
+                                     int down, int right_down);
+static xbox_fb_pointer_cb_t s_pointer_cb = NULL;
+void xbox_FramebufferWindowSetPointerCallback(xbox_fb_pointer_cb_t cb)
+{
+    s_pointer_cb = cb;
+}
 
 /* The window is opened by xbox_HostWindowMain, on the main thread. */
 void xbox_FramebufferWindowStart(void) {}
@@ -154,6 +209,8 @@ static void present_copy(uint32_t fb_va, uint32_t pitch)
 /* Called by the pushbuffer executor when the title flips. */
 void xbox_FramebufferWindowPresent(uint32_t fb_va, uint32_t pitch)
 {
+    if (s_direct_gl)
+        return;
     /* Dekker-style handshake with the close path: each side stores its own
      * flag and then loads the other's, all seq_cst, so either the window sees
      * this present in flight or this present sees the window closing. */
@@ -230,15 +287,19 @@ static int start_guest(void)
 {
     pthread_attr_t attr;
     pthread_t th;
+#if defined(__SWITCH__)
+    size_t stack = 4u << 20;
+#else
     struct rlimit rl;
     size_t stack = 64u << 20;
-    int rc;
 
     /* At least the main thread's stack (8 MB by default), and generously
      * more: lifted code recurses on the native stack. */
     if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY
             && rl.rlim_cur > stack)
         stack = (size_t)rl.rlim_cur;
+#endif
+    int rc;
 
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, stack);
@@ -272,7 +333,8 @@ static int env_on(const char *name)
 int xbox_HostWindowMain(int (*guest_main)(void))
 {
     SDL_Window *win;
-    SDL_Renderer *ren;
+    SDL_Renderer *ren = NULL;
+    SDL_GLContext glctx = NULL;
     SDL_Texture *tex = NULL;
     uint32_t tex_bpp = 0;
     uint64_t shown_seq = 0, t_title = 0, flips_title = 0;
@@ -301,36 +363,78 @@ int xbox_HostWindowMain(int (*guest_main)(void))
     }
     /* Honor the same fullscreen environment setting as the Windows presenter. */
     Uint32 window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    int win_w = (int)FB_W * scale;
+    int win_h = (int)FB_H * scale;
+#if defined(__SWITCH__)
+    /* On Horizon, request native 16:9 display resolution (1280x720 handheld /
+     * 1920x1080 docked) rather than 1280x960 so the display blit isn't clipped. */
+    window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    win_w = 1280;
+    win_h = 720;
+#else
     if (env_on("RECOMP_FULLSCREEN"))
         window_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+#endif
+
+    if (s_direct_gl) {
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+        window_flags |= SDL_WINDOW_OPENGL;
+    }
 
     win = SDL_CreateWindow(s_title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                           (int)FB_W * scale, (int)FB_H * scale,
+                           win_w, win_h,
                            window_flags);
-    ren = win ? SDL_CreateRenderer(win, -1,
-                                   vsync ? SDL_RENDERER_PRESENTVSYNC : 0)
-              : NULL;
-    if (!ren) {
-        fprintf(stderr, "  [FBWIN] SDL window/renderer failed (%s); running headless\n",
-                SDL_GetError());
-        if (win)
-            SDL_DestroyWindow(win);
-        SDL_QuitSubSystem(FBWIN_SDL_SUBSYSTEMS);
-        return guest_main();
+    if (s_direct_gl && win) {
+        glctx = SDL_GL_CreateContext(win);
+        if (glctx) {
+            SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+            /* Release from main thread so the NV2A executor thread owns it. */
+            SDL_GL_MakeCurrent(win, NULL);
+            s_gl_win = win;
+            s_gl_ctx = glctx;
+            __atomic_store_n(&s_gl_ready, 1, __ATOMIC_RELEASE);
+            fprintf(stderr, "  [FBWIN] direct GLES2 window open (%ux%u, vsync %s); "
+                    "NV2A thread owns GL context\n",
+                    FB_W, FB_H, vsync ? "on" : "off");
+        } else {
+            fprintf(stderr, "  [FBWIN] SDL_GL_CreateContext failed (%s); falling back to SDL_Renderer\n",
+                    SDL_GetError());
+            s_direct_gl = 0;
+        }
     }
-    SDL_RenderSetLogicalSize(ren, (int)FB_W, (int)FB_H);
-    {
-        SDL_RendererInfo ri;
-        if (SDL_GetRendererInfo(ren, &ri) == 0)
-            fprintf(stderr, "  [FBWIN] framebuffer window open (%ux%u, SDL %s renderer,"
-                    " vsync %s); guest runs on a pthread\n",
-                    FB_W, FB_H, ri.name, vsync ? "on" : "off");
+    if (!s_direct_gl) {
+        ren = win ? SDL_CreateRenderer(win, -1,
+                                       vsync ? SDL_RENDERER_PRESENTVSYNC : 0)
+                  : NULL;
+        if (!ren) {
+            fprintf(stderr, "  [FBWIN] SDL window/renderer failed (%s); running headless\n",
+                    SDL_GetError());
+            if (win)
+                SDL_DestroyWindow(win);
+            SDL_QuitSubSystem(FBWIN_SDL_SUBSYSTEMS);
+            return guest_main();
+        }
+        SDL_RenderSetLogicalSize(ren, (int)FB_W, (int)FB_H);
+        {
+            SDL_RendererInfo ri;
+            if (SDL_GetRendererInfo(ren, &ri) == 0)
+                fprintf(stderr, "  [FBWIN] framebuffer window open (%ux%u, SDL %s renderer,"
+                        " vsync %s); guest runs on a pthread\n",
+                        FB_W, FB_H, ri.name, vsync ? "on" : "off");
+        }
     }
 
     s_guest_done_event = SDL_RegisterEvents(2);
     if (s_guest_done_event == (Uint32)-1) {
         fprintf(stderr, "  [FBWIN] SDL_RegisterEvents failed; running headless\n");
-        SDL_DestroyRenderer(ren);
+        if (glctx)
+            SDL_GL_DeleteContext(glctx);
+        if (ren)
+            SDL_DestroyRenderer(ren);
         SDL_DestroyWindow(win);
         SDL_QuitSubSystem(FBWIN_SDL_SUBSYSTEMS);
         return guest_main();
@@ -346,7 +450,10 @@ int xbox_HostWindowMain(int (*guest_main)(void))
         fprintf(stderr, "  [FBWIN] cannot start the guest thread; running headless\n");
         s_running = 0;
         xbox_InputSetMainPump(0);
-        SDL_DestroyRenderer(ren);
+        if (glctx)
+            SDL_GL_DeleteContext(glctx);
+        if (ren)
+            SDL_DestroyRenderer(ren);
         SDL_DestroyWindow(win);
         SDL_QuitSubSystem(FBWIN_SDL_SUBSYSTEMS);
         return guest_main();
@@ -378,49 +485,67 @@ int xbox_HostWindowMain(int (*guest_main)(void))
                     dirty = 1;
             } while (SDL_PollEvent(&ev));
         }
+#if defined(__SWITCH__)
+        if (rct1sw_nx_poll_touch)
+            rct1sw_nx_poll_touch();
+#endif
 
-        pthread_mutex_lock(&s_lock);
-        seq = s_ready_seq;
-        if (seq != shown_seq) {
-            int t = s_front;
-            s_front = s_ready;
-            s_ready = t;
-        }
-        pthread_mutex_unlock(&s_lock);
-
-        if (seq != shown_seq) {
-            shown_seq = seq;
-            px = s_slot[s_front].px;
-            bpp = s_slot[s_front].bpp;
-            pitch = FB_W * bpp;
-        } else if (!shown_seq && s_fb_va && s_fb_pitch) {
-            /* No flip yet: the display surface, as the GDI window reads it. */
-            bpp = s_fb_pitch / FB_W;
-            pitch = s_fb_pitch;
-            if (bpp == 2 || bpp == 4)
-                px = (const uint8_t *)((uintptr_t)s_fb_va + xbox_GetMemoryOffset());
-        }
-        if (px) {
-            if (!tex || bpp != tex_bpp) {
-                if (tex)
-                    SDL_DestroyTexture(tex);
-                tex = SDL_CreateTexture(ren, bpp == 4 ? SDL_PIXELFORMAT_RGB888
-                                                      : SDL_PIXELFORMAT_RGB565,
-                                        SDL_TEXTUREACCESS_STREAMING,
-                                        (int)FB_W, (int)FB_H);
-                tex_bpp = bpp;
+        if (!s_direct_gl) {
+            pthread_mutex_lock(&s_lock);
+            seq = s_ready_seq;
+            if (seq != shown_seq) {
+                int t = s_front;
+                s_front = s_ready;
+                s_ready = t;
             }
-            if (tex)
-                SDL_UpdateTexture(tex, NULL, px, (int)pitch);
-            dirty = 1;
-        }
-        if (dirty) {
-            dirty = 0;
-            SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
-            SDL_RenderClear(ren);
-            if (tex)
-                SDL_RenderCopy(ren, tex, NULL, NULL);
-            SDL_RenderPresent(ren);
+            pthread_mutex_unlock(&s_lock);
+
+            if (seq != shown_seq) {
+                shown_seq = seq;
+                px = s_slot[s_front].px;
+                bpp = s_slot[s_front].bpp;
+                pitch = FB_W * bpp;
+            } else if (!shown_seq && s_fb_va && s_fb_pitch) {
+                /* No flip yet: the display surface, as the GDI window reads it. */
+                bpp = s_fb_pitch / FB_W;
+                pitch = s_fb_pitch;
+                if (bpp == 2 || bpp == 4)
+                    px = (const uint8_t *)((uintptr_t)s_fb_va + xbox_GetMemoryOffset());
+            }
+            if (px) {
+                if (!tex || bpp != tex_bpp) {
+                    if (tex)
+                        SDL_DestroyTexture(tex);
+                    tex = SDL_CreateTexture(ren, bpp == 4 ? SDL_PIXELFORMAT_RGB888
+                                                          : SDL_PIXELFORMAT_RGB565,
+                                            SDL_TEXTUREACCESS_STREAMING,
+                                            (int)FB_W, (int)FB_H);
+                    tex_bpp = bpp;
+                }
+                if (tex)
+                    SDL_UpdateTexture(tex, NULL, px, (int)pitch);
+                dirty = 1;
+            }
+            if (dirty) {
+                dirty = 0;
+                SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+                SDL_RenderClear(ren);
+                if (tex) {
+                    int rw = 0, rh = 0;
+                    SDL_GetRendererOutputSize(ren, &rw, &rh);
+                    if (rw > 0 && rh > 0 && rw * 3 > rh * 4) {
+                        SDL_Rect dst;
+                        dst.h = rh;
+                        dst.w = (rh * 4) / 3;
+                        dst.x = (rw - dst.w) / 2;
+                        dst.y = 0;
+                        SDL_RenderCopy(ren, tex, NULL, &dst);
+                    } else {
+                        SDL_RenderCopy(ren, tex, NULL, NULL);
+                    }
+                }
+                SDL_RenderPresent(ren);
+            }
         }
 
         now = now_ms();
@@ -452,7 +577,14 @@ int xbox_HostWindowMain(int (*guest_main)(void))
      * start calling SDL_GameControllerUpdate while SDL goes down. */
     if (tex)
         SDL_DestroyTexture(tex);
-    SDL_DestroyRenderer(ren);
+    if (ren)
+        SDL_DestroyRenderer(ren);
+    if (glctx) {
+        __atomic_store_n(&s_gl_ready, 0, __ATOMIC_RELEASE);
+        SDL_GL_DeleteContext(glctx);
+        s_gl_ctx = NULL;
+        s_gl_win = NULL;
+    }
     SDL_DestroyWindow(win);
     if (!xbox_InputAnyOpen())
         SDL_Quit();

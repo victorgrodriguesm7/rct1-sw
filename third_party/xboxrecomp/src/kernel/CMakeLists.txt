@@ -48,6 +48,10 @@ if(WIN32)
     # platform is an INTERFACE target on Windows: it contributes the src/
     # include path that "platform/xbox_winnt.h" resolves against.
     target_link_libraries(xbox_kernel PUBLIC platform kernel32 bcrypt)
+elseif(NINTENDO_SWITCH)
+    # Nintendo Switch (libnx): kernel_crypto.c is pure software SHA-1/RC4/HMAC;
+    # OpenSSL is not required.
+    target_link_libraries(xbox_kernel PUBLIC platform)
 else()
     # Linux: platform layer (POSIX host primitives) + OpenSSL for crypto.
     find_package(OpenSSL REQUIRED)

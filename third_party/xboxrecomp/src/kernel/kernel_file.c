@@ -1457,7 +1457,25 @@ NTSTATUS __stdcall xbox_NtCreateFile(
     if (CreateOptions & XBOX_FILE_DIRECTORY_FILE) {
         if (CreateDisposition == XBOX_FILE_CREATE || CreateDisposition == XBOX_FILE_OPEN_IF)
             mkdir(host_path, 0755);   /* EEXIST is fine */
+#if defined(__SWITCH__)
+        /* libnx sdmc: devoptab does not support open(dir, O_DIRECTORY);
+         * verify the directory via stat() and store path-backed handle (fd=-1). */
+        struct stat dst;
+        if (stat(host_path, &dst) == 0 && S_ISDIR(dst.st_mode)) {
+            *FileHandle = w32_open_handle(-1, host_path);
+            if (cache_volume && *FileHandle && *FileHandle != INVALID_HANDLE_VALUE)
+                cache_vol_mark(*FileHandle);
+            if (IoStatusBlock) {
+                IoStatusBlock->Status = STATUS_SUCCESS;
+                IoStatusBlock->Information = (CreateDisposition == XBOX_FILE_CREATE) ? 2 : 1;
+            }
+            XBOX_TRACE(XBOX_LOG_FILE, "NtCreateFile(dir): %s -> handle=%p", host_path, *FileHandle);
+            return STATUS_SUCCESS;
+        }
+        fd = -1;
+#else
         fd = open(host_path, O_RDONLY | O_DIRECTORY);
+#endif
     } else {
         int flags = posix_open_flags(DesiredAccess, CreateDisposition);
         struct stat st;
@@ -1519,6 +1537,18 @@ NTSTATUS __stdcall xbox_NtCreateFile(
     return STATUS_SUCCESS;
 }
 
+#if defined(__SWITCH__)
+#include <pthread.h>
+/* Horizon IPC safety: NEVER pass guest code-memory/aliased addresses directly
+ * into libnx fs IPC buffers (sdmc: read/write). Route every NtReadFile and
+ * NtWriteFile through a page-aligned host .bss bounce buffer. */
+#define XBOX_NX_IPC_BOUNCE_SIZE 262144u
+static uint8_t s_nx_ipc_bounce[XBOX_NX_IPC_BOUNCE_SIZE] __attribute__((aligned(0x1000)));
+static pthread_mutex_t s_nx_ipc_bounce_lock = PTHREAD_MUTEX_INITIALIZER;
+static uint8_t s_nx_ipc_write_bounce[XBOX_NX_IPC_BOUNCE_SIZE] __attribute__((aligned(0x1000)));
+static pthread_mutex_t s_nx_ipc_write_lock = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
 NTSTATUS __stdcall xbox_NtReadFile(
     HANDLE FileHandle, HANDLE Event, PIO_APC_ROUTINE ApcRoutine, PVOID ApcContext,
     PXBOX_IO_STATUS_BLOCK IoStatusBlock, PVOID Buffer, ULONG Length,
@@ -1538,7 +1568,32 @@ NTSTATUS __stdcall xbox_NtReadFile(
     if (ByteOffset && ByteOffset->QuadPart >= 0)
         lseek(fd, (off_t)ByteOffset->QuadPart, SEEK_SET);
 
-    ssize_t n = read(fd, Buffer, Length);
+    ssize_t n = 0;
+#if defined(__SWITCH__)
+    if (Length > 0) {
+        uint8_t *dst = (uint8_t *)Buffer;
+        ULONG remaining = Length;
+        pthread_mutex_lock(&s_nx_ipc_bounce_lock);
+        while (remaining > 0) {
+            size_t chunk = remaining > XBOX_NX_IPC_BOUNCE_SIZE ? XBOX_NX_IPC_BOUNCE_SIZE : remaining;
+            ssize_t r = read(fd, s_nx_ipc_bounce, chunk);
+            if (r < 0) {
+                n = -1;
+                break;
+            }
+            if (r == 0)
+                break;
+            memcpy(dst + (size_t)n, s_nx_ipc_bounce, (size_t)r);
+            n += r;
+            remaining -= (ULONG)r;
+            if ((size_t)r < chunk)
+                break;
+        }
+        pthread_mutex_unlock(&s_nx_ipc_bounce_lock);
+    }
+#else
+    n = read(fd, Buffer, Length);
+#endif
     if (n < 0) {
         XBOX_TRACE(XBOX_LOG_FILE, "NtReadFile(handle=%p) errno=%d", FileHandle, errno);
         IoStatusBlock->Status = STATUS_UNSUCCESSFUL;
@@ -1575,7 +1630,30 @@ NTSTATUS __stdcall xbox_NtWriteFile(
     if (ByteOffset && ByteOffset->QuadPart >= 0)
         lseek(fd, (off_t)ByteOffset->QuadPart, SEEK_SET);
 
-    ssize_t n = write(fd, Buffer, Length);
+    ssize_t n = 0;
+#if defined(__SWITCH__)
+    if (Length > 0) {
+        const uint8_t *src = (const uint8_t *)Buffer;
+        ULONG remaining = Length;
+        pthread_mutex_lock(&s_nx_ipc_write_lock);
+        while (remaining > 0) {
+            size_t chunk = remaining > XBOX_NX_IPC_BOUNCE_SIZE ? XBOX_NX_IPC_BOUNCE_SIZE : remaining;
+            memcpy(s_nx_ipc_write_bounce, src + (size_t)n, chunk);
+            ssize_t w = write(fd, s_nx_ipc_write_bounce, chunk);
+            if (w < 0) {
+                n = -1;
+                break;
+            }
+            n += w;
+            remaining -= (ULONG)w;
+            if ((size_t)w < chunk)
+                break;
+        }
+        pthread_mutex_unlock(&s_nx_ipc_write_lock);
+    }
+#else
+    n = write(fd, Buffer, Length);
+#endif
     if (n < 0) {
         XBOX_TRACE(XBOX_LOG_FILE, "NtWriteFile(handle=%p) errno=%d", FileHandle, errno);
         IoStatusBlock->Status = STATUS_UNSUCCESSFUL;
@@ -1626,6 +1704,22 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
         return STATUS_INVALID_PARAMETER;
 
     int fd = w32_handle_fd(FileHandle);
+#if defined(__SWITCH__)
+    const char *hpath = w32_handle_path(FileHandle);
+    if (fd < 0 && !hpath)
+        return STATUS_INVALID_HANDLE;
+
+    struct stat st;
+    if (FileInformationClass != XboxFilePositionInformation) {
+        if (fd >= 0) {
+            overwrite_settle(fd);
+            if (fstat(fd, &st) != 0)
+                return STATUS_UNSUCCESSFUL;
+        } else if (stat(hpath, &st) != 0) {
+            return STATUS_UNSUCCESSFUL;
+        }
+    }
+#else
     if (fd < 0)
         return STATUS_INVALID_HANDLE;
 
@@ -1637,6 +1731,7 @@ NTSTATUS __stdcall xbox_NtQueryInformationFile(
         if (fstat(fd, &st) != 0)
             return STATUS_UNSUCCESSFUL;
     }
+#endif
 
     switch (FileInformationClass) {
         case XboxFileBasicInformation: {
@@ -1869,7 +1964,11 @@ NTSTATUS __stdcall xbox_NtQueryVolumeInformationFile(
             info->BytesPerSector = XBOX_BYTES_PER_SECTOR;
             info->SectorsPerAllocationUnit = cache_vol_take(FileHandle, 0)
                 ? xbox_utility_sectors_per_cluster() : XBOX_SECTORS_PER_CLUSTER;
+#if defined(__SWITCH__)
+            if (statvfs("sdmc:/", &vfs) == 0) {
+#else
             if (fd >= 0 && fstatvfs(fd, &vfs) == 0) {
+#endif
                 ULONGLONG cs = (ULONGLONG)info->BytesPerSector * info->SectorsPerAllocationUnit;
                 ULONGLONG total = (ULONGLONG)vfs.f_blocks * vfs.f_frsize;
                 ULONGLONG avail = (ULONGLONG)vfs.f_bavail * vfs.f_frsize;

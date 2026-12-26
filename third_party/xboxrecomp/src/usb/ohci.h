@@ -49,6 +49,11 @@ int  xbox_OhciOwnsAddress(uint32_t xbox_va);
  * route to it) before it treats the fault as a crash. */
 int  xbox_OhciHandleMmio(void *ctx, uint32_t xbox_va);
 
+/* Software-dispatched MMIO read/write for platforms (e.g. Nintendo Switch)
+ * that route hardware driver accesses without page-fault exception traps. */
+uint64_t xbox_OhciSoftRead(uint32_t xbox_va, int size);
+void     xbox_OhciSoftWrite(uint32_t xbox_va, uint64_t val, int size);
+
 /* Report counts at exit, so a run says whether the driver ever looked. */
 void xbox_OhciReport(void);
 

@@ -117,6 +117,9 @@ void nv2a_backend_register_with_present_sync(const Nv2aBackend *backend,
  * Returns 0 if the format is not supported. */
 int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out);
 
+/* Guest VA of the active stage-0 CLUT palette (for 0x0B SZ_I8_A8R8G8B8), or 0. */
+uint32_t nv2a_backend_get_palette(void);
+
 /* Where BACK_END_WRITE_SEMAPHORE_RELEASE (0x1D70) values land: the guest VA
  * of the semaphore the title reads GPU progress from (for XDK D3D, the
  * pointer at device+0x30). The executor writes each release there once it

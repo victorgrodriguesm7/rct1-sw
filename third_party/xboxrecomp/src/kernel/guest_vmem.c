@@ -134,8 +134,17 @@ static int extvma_commit(uint32_t start, uint32_t end)
 {
     void *host = (void *)((uintptr_t)start + (uintptr_t)s_offset);
 
-    if (s_backed)
+    if (s_backed) {
+        /* Zero pages that are transitioning to committed, matching Win32
+         * VirtualAlloc/NtAllocateVirtualMemory zero-fill semantics. */
+        for (uint32_t p = page_index(start); p < page_index(end); ++p) {
+            if (s_pages[p].state != MEM_COMMIT_FLAG) {
+                memset((void *)((uintptr_t)s_lo + (uintptr_t)s_offset
+                                + (size_t)p * VMEM_PAGE), 0, VMEM_PAGE);
+            }
+        }
         return 1;
+    }
     if (!VirtualAlloc(host, (SIZE_T)(end - start), MEM_COMMIT, PAGE_READWRITE)) {
         fprintf(stderr, "guest_vmem: failed to commit %p (%u bytes, error %lu)\n",
                 host, end - start, GetLastError());

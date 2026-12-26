@@ -96,6 +96,9 @@ extern "C" {
  * avoids -Wattributes noise. */
 #define __stdcall
 #define __cdecl
+#ifdef __fastcall
+#undef __fastcall
+#endif
 #define __fastcall
 #define __thiscall
 #ifndef WINAPI

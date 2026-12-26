@@ -212,8 +212,13 @@ static void tz_init(void)
         time_t now = time(NULL);
         struct tm lt;
         tzset();
-        if (localtime_r(&now, &lt))
+        if (localtime_r(&now, &lt)) {
+#if defined(__SWITCH__)
+            s_tz.bias = 0;
+#else
             s_tz.bias = (int32_t)(-lt.tm_gmtoff / 60);
+#endif
+        }
         tz_name4(s_tz.std_name, tzname[0]);
         tz_name4(s_tz.dlt_name, tzname[1]);
     }

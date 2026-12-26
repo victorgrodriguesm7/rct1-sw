@@ -43,6 +43,15 @@
 #define A64_CTX_SP(uc)   ((uc)->uc_mcontext->__ss.__sp)
 #define A64_CTX_HAS_V 1
 #define A64_CTX_V(uc, n) ((uc)->uc_mcontext->__ns.__v[(n)])
+#elif defined(__SWITCH__)
+#include <switch/arm/thread_context.h>
+typedef ThreadExceptionDump ucontext_t;
+#define A64_CTX_PC(uc)   ((uc)->pc.x)
+#define A64_CTX_X(uc, n) ((uc)->cpu_gprs[(n)].x)
+#define A64_CTX_FP(uc)   ((uc)->fp.x)
+#define A64_CTX_LR(uc)   ((uc)->lr.x)
+#define A64_CTX_SP(uc)   ((uc)->sp.x)
+#define A64_CTX_HAS_V 0
 #elif defined(__linux__)
 #include <ucontext.h>
 #include <asm/sigcontext.h>      /* struct _aarch64_ctx, fpsimd_context */

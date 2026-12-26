@@ -1405,6 +1405,7 @@ void xbox_OhciInit(void)
             return;
         }
         for (i = 0; i < 2; i++) {
+#if !defined(__SWITCH__)
             DWORD old_protect;
             LPVOID at = (LPVOID)((uintptr_t)off + s_hc[i].base);
             if (!VirtualProtect(at, XBOX_OHCI_SIZE, PAGE_NOACCESS,
@@ -1415,6 +1416,7 @@ void xbox_OhciInit(void)
                                 (unsigned long)GetLastError());
                 return;
             }
+#endif
         }
     }
 
@@ -1445,6 +1447,20 @@ static OhciController *hc_for(uint32_t va)
 int xbox_OhciOwnsAddress(uint32_t xbox_va)
 {
     return hc_for(xbox_va) != NULL;
+}
+
+uint64_t xbox_OhciSoftRead(uint32_t xbox_va, int size)
+{
+    OhciController *hc = hc_for(xbox_va);
+    if (!hc) return 0;
+    return ohci_read(hc, xbox_va - hc->base, size);
+}
+
+void xbox_OhciSoftWrite(uint32_t xbox_va, uint64_t val, int size)
+{
+    OhciController *hc = hc_for(xbox_va);
+    if (!hc) return;
+    ohci_write(hc, xbox_va - hc->base, val, size);
 }
 
 #if defined(OHCI_TRAP_POSIX) || defined(OHCI_TRAP_WIN32)

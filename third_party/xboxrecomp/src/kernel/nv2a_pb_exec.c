@@ -121,6 +121,14 @@ static uint32_t dma_resolve(uint32_t offset)
 {
     extern uint32_t xbox_ContiguousAllocatedBytes(void);
 
+    /* A heap page named through xbox_PhysRamName() carries the logical alias
+     * tag (+g_memory_size) so it never collides with a contiguous-window
+     * offset below 64 MB. Fold it straight back to low RAM so platforms
+     * without physical RAM mirrors (Switch) never touch unmapped mirror VA. */
+    uint32_t alias = xbox_PhysRamAlias();
+    if (alias && offset >= alias && offset - alias < XBOX_CONTIG_SIZE)
+        return offset - alias;
+
     /* Did this runtime hand the offset out as contiguous memory? Then the
      * bytes live in the window, and that is not a guess: the arena is a bump
      * allocator from XBOX_CONTIG_BASE, so everything below its high-water
@@ -381,7 +389,9 @@ static float reg_f(uint32_t method)
 
 /* Where BACK_END_WRITE_SEMAPHORE_RELEASE lands; see nv2a_backend.h. */
 static uint32_t s_sem_va;
+static volatile int s_sem_written;
 void nv2a_pb_set_semaphore_target(uint32_t guest_va) { s_sem_va = guest_va; }
+int  nv2a_pb_semaphore_active(void) { return s_sem_written; }
 
 /* Unhandled methods, ranked. The interesting output is not that something was
  * skipped but which things dominate, because that is the order to implement
@@ -948,6 +958,11 @@ static void current_render_state(Nv2aRenderState *r)
 }
 
 static int sample_texture(uint32_t u, uint32_t v, uint32_t *argb);
+
+uint32_t nv2a_backend_get_palette(void)
+{
+    return s_gpu.texs[0].palette;
+}
 
 int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out)
 {
@@ -3276,7 +3291,11 @@ static int raster_pool_size(void)
     static int init;
     if (!init) {
         const char *e = getenv("RECOMP_RASTER_THREADS");
+#if defined(__SWITCH__)
+        long cpus = 3; /* Nintendo Switch application cores 0-2 */
+#else
         long cpus = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
         int n, k;
         init = 1;
         /* Same policy as the Windows branch: leave a few cores for the title
@@ -4623,11 +4642,19 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
 {
     /* BACK_END_WRITE_SEMAPHORE_RELEASE. The title's pointer already names the
      * semaphore word; SET_SEMAPHORE_OFFSET is not added (in X-Men Legends it
-     * held 0xFF000000 at times, which put the write outside guest memory). */
-    if (subch == 0 && method == 0x1D70 && s_sem_va) {
-        uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
-        *(volatile uint32_t *)(mem + s_sem_va) = param;
-        return;
+     * held 0xFF000000 at times, which put the write outside guest memory).
+     * When no explicit target was set, fall back to the registered fence word
+     * (xbox_Nv2aFenceWordVa) so D3D's VB->Lock() / BlockOnResource() waits
+     * until the preceding draw call has actually been executed instead of
+     * overwriting reused vertex buffers mid-frame. */
+    if (subch == 0 && method == 0x1D70) {
+        uint32_t target = s_sem_va ? s_sem_va : xbox_Nv2aFenceWordVa();
+        if (target) {
+            uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
+            *(volatile uint32_t *)(mem + target) = param;
+            s_sem_written = 1;
+            return;
+        }
     }
     if (!s_exec_inited) {
         s_exec_inited = 1;

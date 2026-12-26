@@ -28,6 +28,10 @@
 #if defined(__APPLE__)
 #include <pthread.h>
 #include <pthread/qos.h>
+#elif defined(__SWITCH__)
+#define MemoryRegion nx_MemoryRegion
+#include <switch.h>
+#undef MemoryRegion
 #endif
 
 /* ============================================================
@@ -1334,6 +1338,12 @@ static void *mcpx_apu_frame_thread(void *arg)
     if (pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) != 0)
         fprintf(stderr, "[APU] frame thread: user-interactive QoS refused;"
                         " pace waits may run late\n");
+#elif defined(__SWITCH__)
+    /* Horizon audren stability: elevate APU frame thread to priority 0x2B
+     * (higher than libnx default 0x3B) and pin to core 2 (cores 0-2 only,
+     * never OS core 3). */
+    svcSetThreadPriority(CUR_THREAD_HANDLE, 0x2B);
+    svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, (1u << 2));
 #endif
     ApuFrameGap gap = { 0 };
     qemu_mutex_lock(&d->lock);
