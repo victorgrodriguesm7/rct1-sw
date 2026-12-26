@@ -3,7 +3,7 @@
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
   "input_sha256": "59d3db821fe479b50af5078e189409beebb8b218f3bff812d2fc56393b69f2d4",
   "rtc_epoch_utc": "2003-03-25T12:00:00Z",
-  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
+  "regions_sha256": "161f0366e46ffc1a8b089e789b150bbe04558c2123036456b24eb6cde67f51a9",
   "boundary_va": "0x00195790",
   "oracle_tool": "xemu",
   "oracle_version": "xemu_version: 0.0.0, QEMU 10.2.0, sha256 b3f916c26d09eb3949acaf92fe210dc723d02d239cb0921201c3f22bbadca571, icount shift=1,sleep=off, seed 1",

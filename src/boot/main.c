@@ -18,6 +18,10 @@
 #include <ohci.h>
 #include <usb_gamepad.h>
 #include "platform/vk_nv2a.h"
+#include "platform/enhancements.h"
+#include "platform/enhancements_test.h"
+#include "platform/switch_labels.h"
+#include "platform/touch_cursor.h"
 #include "verify.h"
 
 #define RCT1_ENTRY_VA   0x001910C2u
@@ -39,6 +43,7 @@ typedef struct MCPXAPUState MCPXAPUState;
 extern MCPXAPUState *g_apu_state;
 extern MCPXAPUState *mcpx_apu_init_standalone(uint8_t *ram);
 extern void mcpx_apu_shutdown(MCPXAPUState *apu);
+extern void xbox_FramebufferWindowSetPreferredSize(uint32_t w, uint32_t h);
 
 static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
 {
@@ -96,6 +101,7 @@ int main(int argc, char **argv)
     const char *xbe_path = RCT1_XBE_PATH;
     const char *game_dir = RCT1_GAME_DIR;
     bool dry_run = false;
+    bool test_enhancements = false;
     const char *scenario = NULL;
     bool probe = false;
     const char *renderer = getenv("RCT1SW_RENDERER");
@@ -106,6 +112,8 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--dry-run") == 0) {
             dry_run = true;
+        } else if (strcmp(argv[i], "--test-enhancements") == 0) {
+            test_enhancements = true;
         } else if (strcmp(argv[i], "--xbe") == 0 && i + 1 < argc) {
             xbe_path = argv[++i];
         } else if (strcmp(argv[i], "--game-dir") == 0 && i + 1 < argc) {
@@ -133,6 +141,11 @@ int main(int argc, char **argv)
     setvbuf(stderr, NULL, _IONBF, 0);
 
     printf("=== rct1-sw (RollerCoaster Tycoon Xbox Static Recomp) ===\n");
+    rct1sw_enhancements_init();
+    rct1sw_enhancements_log();
+
+    if (test_enhancements)
+        return rct1sw_run_enhancement_self_tests(xbe_path, game_dir);
 
     SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);
@@ -194,11 +207,23 @@ int main(int argc, char **argv)
     _putenv_s("RECOMP_DISPATCH_GATE", "1");
     _putenv_s("RECOMP_VBLANK", "paced");
     if (interactive) {
+        const Rct1swEnhancements *enh = rct1sw_enhancements_get();
         _putenv_s("RECOMP_PB_EXEC", "1");
         if (!GetEnvironmentVariableA("RECOMP_FB_WINDOW", NULL, 0))
             _putenv_s("RECOMP_FB_WINDOW", "1");
         if (!GetEnvironmentVariableA("RECOMP_D3D_PRESENT", NULL, 0))
             _putenv_s("RECOMP_D3D_PRESENT", "1");
+        if (enh->widescreen_mode != RCT1SW_WS_OFF) {
+            uint32_t ww = 640u, wh = 480u;
+            rct1sw_widescreen_target_size(&ww, &wh);
+            xbox_FramebufferWindowSetPreferredSize(ww, wh);
+        }
+        if ((enh->uncapped_fps || enh->fast_forward > 1) &&
+            !GetEnvironmentVariableA("RECOMP_PRESENT_VSYNC", NULL, 0)) {
+            _putenv_s("RECOMP_PRESENT_VSYNC", "0");
+        }
+        if (enh->fast_forward > 1)
+            xbox_SetTickClockScale((uint32_t)enh->fast_forward);
         _putenv_s("RECOMP_USB", "1");
         _putenv_s("RECOMP_KEYBOARD", "1");
         usb_gamepad_set_original_model(1);
@@ -222,6 +247,12 @@ int main(int argc, char **argv)
         return 1;
     }
     g_xbox_mem_offset = xbox_GetMemoryOffset();
+
+    /* Apply optional Switch UI wording patches ONLY when RCT1SW_SWITCH_LABELS=1. */
+    if (rct1sw_enhancements_get()->switch_labels)
+        rct1sw_switch_labels_apply((uint8_t *)xbox_GetMemoryBase(), 64u * 1024u * 1024u);
+    if (interactive && rct1sw_enhancements_get()->touch_cursor)
+        rct1sw_touch_cursor_init();
 
     if (dump_frames)
         nv2a_pb_enable_frame_capture(1);
@@ -273,6 +304,7 @@ int main(int argc, char **argv)
            RCT1_ENTRY_VA, g_esp);
     xbe_entry_point();
 
+    rct1sw_touch_cursor_shutdown();
     xbox_kernel_shutdown();
     if (vk_nv2a_active())
         vk_nv2a_shutdown();

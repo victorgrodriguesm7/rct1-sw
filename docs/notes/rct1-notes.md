@@ -630,3 +630,44 @@ verification results.
     - `G6` 4 scenarios, 112 comparisons, 0 divergences;
     - `G7` 4 scenarios, 16 checkpoints, 9,624 Vulkan draws, 0 Vulkan errors, 16 xemu frame diffs verified (`save_and_reload` `cpu_vs_vk_mae=0.04`, `vk_vs_xemu_mae=1.28`);
     - `G8` 4 scenarios (4 active PCM), 3,785,984 frames, 0 starves/underruns/gaps (`max_gap=7.4 ms`).
+
+
+## 2026-12-26 — Live playability fixes: title menu music race, 12-minute intro soak (27 maps), and Tutorial/path construction
+- **Milestone / Gate:** M4→M5 playability hardening / G0–G8
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `0x0019B3D1..0x0019B3F0` & `0x0019AF80` (audio streaming worker creation: main thread calls `CreateThread(..., 0x0019AF80, ...)` and `CloseHandle`, then sets `MEM32(0x008888C0) = 1`; `0x0019AF80` immediately checks `MEM32(0x008888C0) == 0` and exits if 0)
+  - `0x00888B2C..0x00888B4B` (`MusicStreamBuffer0` heap pointers + active double-buffer ring half `0x00888B40..0x00888B4B`, symmetric with `MusicStreamBuffer1` at `0x00888B6C..0x00888B8B`)
+  - Missing `window_create` (`sub_0018B406`) handlers: `0x00026B9A` (Tutorial), `0x0004F490`, `0x000568EA`, `0x00056930`, `0x00177FAE` (construction/paths)
+  - Missing `RECOMP_ITAIL` jump-table targets (`0x00226BC9`, `0x000D2FD0`, `0x00060BD4`, `0x001729AC`, `0x0017A3B8`, `0x0017AEB0`, etc.), pointer-referenced `FF 24 AD` dispatchers (`0x002B2768`, `0x000D23CB`, etc.), master 85-ride track-paint table `0x003D6308` (all 119 remaining missing functions including `0x00389B00`), and `.rdata`/`.text` pointer tables (`0x00063B88`, `0x00063B98`, `0x000A45FC`, `0x00061A58`)
+- **Evidence:**
+  - In interactive PC runs, `PsCreateSystemThreadEx` spawned `0x0019AF80` immediately on another host core before the creator returned from `CreateThread`/`CloseHandle` and wrote `MEM32(0x008888C0) = 1`, causing `0x0019AF80` to call `PsTerminateSystemThread(0)` immediately (`0` 18,432-byte reads of `CSS17.DAT`/`CSS2.DAT`, silencing title music and all streamed music).
+  - Full 12-minute attract-loop soak exposed missing indirect-dispatch entries across later intro parks (`SC44`, `SC86`, `SC31`, `SC59`, `SC15`). Auditing all `window_create` calls, `RECOMP_ITAIL` tables, pointer-referenced `FF 24 AD` dispatchers, the master 85-ride paint table `0x003D6308` (4,145 functions), and `.rdata` pointer tables closed the entire class (3,587 total seeds, 17,992 dispatch entries).
+  - With `0x0019AF80` reliably alive, `save_and_reload` revealed `MusicStreamBuffer0`'s active ring half at `0x00888B40..0x00888B4B` was previously omitted from `music_stream_buf_0_ptrs` (`size: 0x14` vs `0x20` on `music_stream_buf_1_state`).
+- **Action / Fix:**
+  - `kernel:` Added a one-time `Sleep(20)` startup yield in `bridge_thread_main` (`third_party/xboxrecomp/src/kernel/kernel_bridge.c`) so newly spawned guest workers do not preempt their creator before post-`CreateThread` setup completes (matching single-CPU Xbox ready-queue ordering).
+  - `seeds:` Added all Capstone-verified missing window handlers, `RECOMP_ITAIL` targets, `FF 24 AD` dispatchers, ride track-paint functions, and `.rdata` pointer-table entries to `config/seed_functions.json` (`3,587` seeds, `17,992` dispatch entries) and rebuilt via `tools/regen.py --add-seeds`.
+  - `oracle:` Widened `music_stream_buf_0_state` (`0x00888B2C`) from `0x14` to `0x20` in `config/oracle/ram-regions.json` (symmetric with `music_stream_buf_1_state`) and re-hashed `tests/golden/*.golden.json` from local `xemu` `.ramsnap` snapshots.
+- **Verification:**
+  - 12-minute (720 s) live Vulkan intro attract-loop soak across all 27 intro maps (`SC45` through `SC15`): `alive=True`, `icalls_or_crashes=0`, `PsTerminateSystemThread=1`, `1,737` continuous 18,432-byte audio stream reads (`CSS17.DAT` + `CSS2.DAT`).
+  - User-verified Tutorial and path construction working interactively in `build/Release/rct1sw.exe`.
+  - `python tools/gates/run_gates.py --tier pc`: **G0–G8 ALL PASS** (9 passed, 0 failed, G9 pending for M5): `G6` 112/112 RAM comparisons (0 divergences), `G7` 16/16 visual checkpoints (9,635 Vulkan draws, 0 errors), `G8` 4/4 audio scenarios (3,785,984 frames, 0 starves/underruns/gaps, `max_gap=19.7 ms`).
+
+
+## 2026-12-26 — M5 closure: Enhancements (A/B gated behind `RCT1SW_*` flags) & Gate G9
+- **Milestone / Gate:** M5 / G0–G9 (closed -> advancing to M6)
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:**
+  - `.rdata` Switch label patch sites: `0x004D4970`, `0x004D4998`, `0x004D4C9C`, `0x004D4CC4`, `0x004D4DF0`, `0x004D4E18`, `0x004D5110`, `0x004D5138` (tutorial/title `START` -> `+` prompts)
+  - `.data` Switch label patch sites: `0x004EDFD3`, `0x004DD829`, `0x004EE1AE`, `0x004EE255`, `0x004EE290`, `0x004EE2D0`, `0x004EE306`, `0x004EE360`, `0x004EE3C3`, `0x004EE5AA` (button labels + neutral storage wording)
+  - Read-only guest cursor screen coordinates: `0x0089DE78` (X), `0x0089DE28` (Y)
+  - Tutorial controller & overlay textures: `FooData/tutTextures.xpr` `tex[0]` (`256x256` DXT3, raw FNV-1a64 `0x9F4CF7E5F194F1CC`, opaque bounds `x=[8,192) y=[24,168)`), `tex[1..6]` (`16x16` DXT1 A/B/X/Y/White/Black highlights), and `tex[9..12]` (`32x32` DXT1 D-Pad highlights), drawn by `sub_001970A6` relative to `(402, 25)`
+- **Evidence:**
+  - `rct1sw --test-enhancements` verified 4/4 C enhancement suites: widescreen 16:9 viewport math (`1280x720 -> 960x720@160,0`, `1920x1080 -> 1440x1080@240,0`), clean-room procedural Joy-Con Grip preview (`20,660` pixels inside `x=[8,192) y=[24,168)`, `0` outside, `4,245` Neon Blue + `4,097` Neon Red pixels, exact `tutTextures.xpr` `tex[0]` raw hash match), touch-to-virtual-cursor proportional stick + A/B controller, and `18/18` Switch label FNV-1a64 hashes against `rct_american.xbe`.
+  - Live Vulkan tutorial capture confirmed `tex[0]` contiguous VA resolution (`0x80000000+pa`), vertically-aligned Left Joy-Con Stick `(50, 65)` + D-Pad `(50, 102)`, alpha-blended borderless button/D-Pad glows (`tex[1..6, 9..12]`), and White/Black mapped to L/R shoulder capsules (`dx=-102,dy=-69` / `dx=-14,dy=-57`).
+  - `tools/gates/check_enhancements.py` verified `RCT1SW_ENV_FILE` parsing (`6/6` flags), `enhancement_ab_off` bit-identity (`28/28` comparisons, `0` divergences, `0` Vulkan validation errors), presentation/input enhancements ON bit-identity (`28/28` comparisons, `0` divergences, `0` Vulkan validation errors), and `RCT1SW_SWITCH_LABELS=1` live probe (`18/18` UI strings patched, `300` ticks clean).
+- **Action / Fix:**
+  - `platform:` Added `src/platform/enhancements.{h,c}` (`RCT1SW_ENV_FILE` loader + `RCT1SW_WIDESCREEN`, `RCT1SW_SWITCH_LABELS`, `RCT1SW_JOYCON_PREVIEW`, `RCT1SW_TOUCH_CURSOR`, `RCT1SW_FAST_FORWARD`, `RCT1SW_UNCAPPED_FPS` runtime switches, all defaulting to OFF), `src/platform/switch_labels.{h,c}` (FNV-1a64 hash-verified in-place UI wording patcher), `src/platform/joycon_preview.{h,c}` (clean-room procedural Joy-Con Grip + alpha-blended highlight renderer hooked in `src/platform/vk_nv2a.c` with presentation-only vertex offsets), `src/platform/touch_cursor.{h,c}` (viewport-mapped pointer/touch -> OHCI virtual stick + A/B overlay), and `src/platform/enhancements_test.{h,c}` (`--test-enhancements`).
+  - `toolkit:` Added preferred 16:9 window sizing and optional pointer callback in `third_party/xboxrecomp/src/video/fb_present.c`, optional `usb_gamepad_overlay` hook (bypassed during `--verify` replay) in `third_party/xboxrecomp/src/usb/usb_gamepad.{h,c}`, and `xbox_SetTickClockScale()` (`1x..4x` exact-tick clock scaling, bypassed in virtual-tick mode) in `third_party/xboxrecomp/src/kernel/xbox_memory_layout.{h,c}`.
+  - `gates:` Implemented Gate G9 (`tools/gates/check_enhancements.py`), wired it into `config/gates.json`, updated `enhancement_ab_off` in `config/oracle/scenarios.json`, and advanced `current_milestone` to `M6` in `config/project.json`.
+- **Verification:** `python tools/gates/run_gates.py --tier static`, `python tools/gates/check_lift_build.py`, `python tools/gates/check_audio.py`, and `python tools/gates/check_enhancements.py` (G0–G9 ALL PASS).

@@ -9,6 +9,8 @@
 #include "vk_nv2a.h"
 #include "vk_minimal.h"
 #include "vk_nv2a_shaders.h"
+#include "enhancements.h"
+#include "joycon_preview.h"
 
 #include <nv2a_backend.h>
 
@@ -143,6 +145,8 @@ typedef struct {
     uint64_t       hash;
     uint64_t       last_used;
     uint64_t       submit_gen;
+    float          vert_dx;
+    float          vert_dy;
     VkImage        image;
     VkDeviceMemory memory;
     VkImageView    view;
@@ -699,8 +703,10 @@ static uint64_t hash_u32_buf(const uint32_t *p, size_t count)
     return h;
 }
 
-static VkImageView get_texture_view(const Nv2aTexture *tex)
+static VkImageView get_texture_view(const Nv2aTexture *tex, float *out_dx, float *out_dy)
 {
+    if (out_dx) *out_dx = 0.0f;
+    if (out_dy) *out_dy = 0.0f;
     if (!tex || !tex->width || !tex->height || tex->width > 4096 || tex->height > 4096)
         return s_vk.white_view;
 
@@ -713,6 +719,23 @@ static VkImageView get_texture_view(const Nv2aTexture *tex)
     }
     if (!nv2a_backend_decode_texture(tex, s_vk.decode_buf))
         return s_vk.white_view;
+
+    float vdx = 0.0f, vdy = 0.0f;
+    if (rct1sw_enhancements_get()->joycon_preview) {
+        uint32_t nbytes = rct1sw_joycon_candidate_bytes(tex->width, tex->height, tex->color);
+        if (nbytes) {
+            uint32_t va = tex->offset;
+            uint32_t low = va & 0x03FFFFFFu;
+            if (((va >= 0x80000000u && va < 0x84000000u) || va < 0x04000000u) &&
+                low + nbytes <= 0x04000000u) {
+                const uint8_t *raw = (const uint8_t *)((uintptr_t)va + (uintptr_t)xbox_GetMemoryOffset());
+                rct1sw_joycon_maybe_replace_tex(tex->width, tex->height, tex->color, raw,
+                                                s_vk.decode_buf, &vdx, &vdy);
+            }
+        }
+    }
+    if (out_dx) *out_dx = vdx;
+    if (out_dy) *out_dy = vdy;
 
     uint64_t h = hash_u32_buf(s_vk.decode_buf, pixels);
     int slot = -1;
@@ -732,6 +755,8 @@ static VkImageView get_texture_view(const Nv2aTexture *tex)
     if (slot >= 0 && s_vk.textures[slot].hash == h) {
         s_vk.textures[slot].last_used = ++s_vk.use_clock;
         s_vk.textures[slot].submit_gen = s_vk.submit_gen;
+        if (out_dx) *out_dx = s_vk.textures[slot].vert_dx;
+        if (out_dy) *out_dy = s_vk.textures[slot].vert_dy;
         return s_vk.textures[slot].view;
     }
 
@@ -772,6 +797,8 @@ static VkImageView get_texture_view(const Nv2aTexture *tex)
     e->hash = h;
     e->last_used = ++s_vk.use_clock;
     e->submit_gen = s_vk.submit_gen;
+    e->vert_dx = vdx;
+    e->vert_dy = vdy;
 
     VkDeviceSize off = (s_vk.upload_off + 15u) & ~(VkDeviceSize)15u;
     if (off + bytes > UPLOAD_BUF_SIZE) {
@@ -870,7 +897,8 @@ static void vk_draw(const Nv2aSurface *s, const Nv2aBatch *b)
     if (s_vk.vbuf_off + vbytes > VBUF_SIZE || s_vk.ds_used >= MAX_DESC_SETS - 16)
         flush_and_wait();
 
-    VkImageView tex_view = get_texture_view(b->texture);
+    float tex_dx = 0.0f, tex_dy = 0.0f;
+    VkImageView tex_view = get_texture_view(b->texture, &tex_dx, &tex_dy);
 
     VkPipeline pipe = get_pipeline(b->state);
     if (!pipe)
@@ -924,8 +952,8 @@ static void vk_draw(const Nv2aSurface *s, const Nv2aBatch *b)
         float z = v->z * z_scale;
         if (z < 0.0f) z = 0.0f;
         if (z > 1.0f) z = 1.0f;
-        dst[i].pos[0] = v->x * inv_w - 1.0f;
-        dst[i].pos[1] = v->y * inv_h - 1.0f;
+        dst[i].pos[0] = (v->x + tex_dx) * inv_w - 1.0f;
+        dst[i].pos[1] = (v->y + tex_dy) * inv_h - 1.0f;
         dst[i].pos[2] = z;
         dst[i].pos[3] = 1.0f;
         uint32_t d = v->diffuse;

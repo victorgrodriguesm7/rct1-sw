@@ -79,7 +79,7 @@
       "name": "Enhancement A/B Bit-Identity",
       "tier": "pc",
       "min_milestone": "M5",
-      "command": null,
+      "command": ["python", "tools/gates/check_enhancements.py"],
       "description": "Proves that with all enhancement flags OFF, simulation RAM digests remain bit-identical to G6 golden."
     },
     {

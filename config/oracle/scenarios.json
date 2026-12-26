@@ -42,10 +42,10 @@
     {
       "id": "enhancement_ab_off",
       "milestone": "M5",
-      "status": "planned",
+      "status": "verified",
       "description": "Re-run forest_frontiers_idle with all enhancements built in but disabled; must match forest_frontiers_idle bit-for-bit.",
       "checkpoint_ticks": [0, 100, 300, 600],
-      "input_script": "TBD_IN_M2",
+      "input_script": "config/oracle/forest_frontiers_idle.input.json",
       "golden_file": "tests/golden/forest_frontiers_idle.golden.json"
     }
   ]

@@ -249,6 +249,8 @@ int  xbox_IsRtcEpochFixed(void);
 uint64_t xbox_GetRtcEpoch(void);
 void xbox_SetVirtualTickCount(uint32_t ms);
 int  xbox_GetVirtualTickInit(uint32_t *out_ms);
+void xbox_SetTickClockScale(uint32_t scale);
+uint32_t xbox_GetTickClockScale(void);
 
 /* Where the mirrored fence word is (0 if none is registered or it does not
  * resolve into the contiguous window). For the pushbuffer executor. */

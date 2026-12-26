@@ -48,7 +48,21 @@ extern ptrdiff_t xbox_GetMemoryOffset(void);
 
 static volatile LONG s_fb_running;
 static uint32_t      s_fb_va, s_fb_pitch, s_fb_width = 640, s_fb_height = 480;
+static uint32_t      s_pref_win_w = 0, s_pref_win_h = 0;
+typedef void (*xbox_fb_pointer_cb_t)(int32_t x, int32_t y, uint32_t win_w, uint32_t win_h, int buttons);
+static xbox_fb_pointer_cb_t s_pointer_cb = NULL;
 static uint32_t     *s_rgb;           /* converted 32-bit copy for GDI */
+
+void xbox_FramebufferWindowSetPreferredSize(uint32_t w, uint32_t h)
+{
+    s_pref_win_w = w;
+    s_pref_win_h = h;
+}
+
+void xbox_FramebufferWindowSetPointerCallback(xbox_fb_pointer_cb_t cb)
+{
+    s_pointer_cb = cb;
+}
 
 /* A finished frame, taken at the flip and shown until the next one.
  *
@@ -346,6 +360,20 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
         }
         return m == WM_SYSKEYUP ? DefWindowProcA(h, m, w, l) : 0;
 
+    case WM_MOUSEMOVE:
+        if (s_pointer_cb) {
+            RECT cr;
+            GetClientRect(h, &cr);
+            int btns = 0;
+            if (w & MK_LBUTTON) btns |= 1;
+            if (w & MK_RBUTTON) btns |= 2;
+            s_pointer_cb((int32_t)(short)LOWORD(l), (int32_t)(short)HIWORD(l),
+                         (uint32_t)(cr.right > cr.left ? cr.right - cr.left : 1),
+                         (uint32_t)(cr.bottom > cr.top ? cr.bottom - cr.top : 1),
+                         btns);
+        }
+        return 0;
+
     /* Mouse buttons go in the same table, for bindings that name them.
      * Capturing the mouse while one is down delivers its release even
      * outside the window. */
@@ -353,6 +381,21 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_RBUTTONDOWN: case WM_RBUTTONUP:
     case WM_MBUTTONDOWN: case WM_MBUTTONUP:
     case WM_XBUTTONDOWN: case WM_XBUTTONUP:
+        if (s_pointer_cb) {
+            RECT cr;
+            GetClientRect(h, &cr);
+            int btns = 0;
+            if (w & MK_LBUTTON) btns |= 1;
+            if (w & MK_RBUTTON) btns |= 2;
+            if (m == WM_LBUTTONDOWN) btns |= 1;
+            if (m == WM_RBUTTONDOWN) btns |= 2;
+            if (m == WM_LBUTTONUP) btns &= ~1;
+            if (m == WM_RBUTTONUP) btns &= ~2;
+            s_pointer_cb((int32_t)(short)LOWORD(l), (int32_t)(short)HIWORD(l),
+                         (uint32_t)(cr.right > cr.left ? cr.right - cr.left : 1),
+                         (uint32_t)(cr.bottom > cr.top ? cr.bottom - cr.top : 1),
+                         btns);
+        }
         {
             int down = 0;
             int vk = xbox_InputWin32MouseVk(m, (uint32_t)w, &down);
@@ -522,13 +565,37 @@ static DWORD WINAPI fb_thread(LPVOID unused)
         if (!SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0)) {
             work.left = work.top = 0; work.right = 1920; work.bottom = 1080;
         }
-        for (;; scale--) {
-            r.left = 0; r.top = 0;
-            r.right = (LONG)s_fb_width * scale; r.bottom = (LONG)s_fb_height * scale;
+        if (s_pref_win_w && s_pref_win_h) {
+            LONG cw = (LONG)s_pref_win_w;
+            LONG ch = (LONG)s_pref_win_h;
+            r.left = 0; r.top = 0; r.right = cw; r.bottom = ch;
             AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-            if (scale <= 1 || (r.right - r.left <= work.right - work.left
-                               && r.bottom - r.top <= work.bottom - work.top))
-                break;
+            if (r.right - r.left > work.right - work.left ||
+                r.bottom - r.top > work.bottom - work.top) {
+                /* Clamp to desktop work area preserving preferred aspect ratio. */
+                LONG max_w = work.right - work.left - 32;
+                LONG max_h = work.bottom - work.top - 64;
+                if (max_w < 640) max_w = 640;
+                if (max_h < 360) max_h = 360;
+                if ((long long)max_w * ch <= (long long)max_h * cw) {
+                    cw = max_w;
+                    ch = (LONG)((long long)max_w * s_pref_win_h / s_pref_win_w);
+                } else {
+                    ch = max_h;
+                    cw = (LONG)((long long)max_h * s_pref_win_w / s_pref_win_h);
+                }
+                r.left = 0; r.top = 0; r.right = cw; r.bottom = ch;
+                AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+            }
+        } else {
+            for (;; scale--) {
+                r.left = 0; r.top = 0;
+                r.right = (LONG)s_fb_width * scale; r.bottom = (LONG)s_fb_height * scale;
+                AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+                if (scale <= 1 || (r.right - r.left <= work.right - work.left
+                                   && r.bottom - r.top <= work.bottom - work.top))
+                    break;
+            }
         }
         hwnd = CreateWindowExA(0, "XboxRecompFramebuffer", "Xbox Recomp - Framebuffer",
                                WS_OVERLAPPEDWINDOW | WS_VISIBLE,

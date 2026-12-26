@@ -835,6 +835,7 @@ static void pad_movie_apply(int pad, uint8_t *out)
 }
 
 void (*usb_gamepad_replay)(int pad, uint8_t *payload);
+void (*usb_gamepad_overlay)(int pad, uint8_t *report20);
 
 int usb_gamepad_report(int pad, uint8_t *out, int max)
 {
@@ -897,6 +898,8 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
         out[2] = synth;
         pad_script_apply(pad, out);
         pad_movie_apply(pad, out);
+        if (usb_gamepad_overlay)
+            usb_gamepad_overlay(pad, out);
         return 20;
     }
 
@@ -915,5 +918,7 @@ int usb_gamepad_report(int pad, uint8_t *out, int max)
     out[19] = (uint8_t)((g->sThumbRY >> 8) & 0xFF);
     pad_script_apply(pad, out);
     pad_movie_apply(pad, out);
+    if (usb_gamepad_overlay)
+        usb_gamepad_overlay(pad, out);
     return 20;
 }

@@ -818,7 +818,19 @@ static DWORD WINAPI bridge_thread_main(LPVOID param)
     /* A guest thread: it drains queued DPCs at its raises and releases
      * (kernel_hal.c) and shares one host core with the others
      * (kernel_thread.c). The timer, ack and device-model threads do
-     * neither. */
+     * neither.
+     *
+     * On the single-CPU Xbox, PsCreateSystemThreadEx places a new same-priority
+     * worker at the back of the ready queue, so the creator finishes its post-
+     * CreateThread setup (e.g. CloseHandle + setting a "running" flag that the
+     * worker immediately checks before entering its loop) before the worker
+     * executes its first instruction. On a multi-core host, the worker can run
+     * immediately on another core, observe the flag as 0, and exit at once.
+     * Yield briefly once at worker startup so the creator finishes returning
+     * (at least one full host scheduler tick, since Sleep(1) can wake up in
+     * <100 us near a 15.6 ms Windows tick boundary while the creator is still
+     * flushing kernel logs or closing the returned thread handle). */
+    Sleep(20);
     xbox_DpcMarkGuestThread();
     xbox_GuestThreadPin("guest-worker");
     guest_cpu_join();

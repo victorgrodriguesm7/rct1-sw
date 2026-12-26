@@ -3,7 +3,7 @@
   "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
   "input_sha256": "2619410bc5b4f303d74bfd054ec2153599fa0566aea1942f7675600f97d110e9",
   "rtc_epoch_utc": "2003-03-25T12:00:00Z",
-  "regions_sha256": "95fa1c77921ae4cc5127e55a7cc0f1a21f8e098038e22a18e9378585ca7694c7",
+  "regions_sha256": "161f0366e46ffc1a8b089e789b150bbe04558c2123036456b24eb6cde67f51a9",
   "boundary_va": "0x00195790",
   "oracle_tool": "xemu",
   "oracle_version": "xemu_version: 0.0.0, QEMU 10.2.0, sha256 b3f916c26d09eb3949acaf92fe210dc723d02d239cb0921201c3f22bbadca571, icount shift=1,sleep=off, seed 1",
@@ -17,7 +17,7 @@
         "bss_pool_560000_6e0000": "f9d8bdf3adfdcb31a54e6d3f306b19efd6da712ec8d7740eafd5cdabc6c1517d",
         "bss_tables_6e0000_750000": "37eb930260d3df633f0d9972031aa3c9a23c8a7fc99db3ef58eedc09bf02c1b4",
         "bss_pool_750000_85d000": "40fcecc25793dbae44558c385d41532a046168886acaebfa49d1f60f11acda06",
-        "bss_hot_sim_state_85d000_89f810": "69a2625645a1b8e70f3f4ccd5ccdf64f10862e8b7f3279d0a735723e4e8d0ed7",
+        "bss_hot_sim_state_85d000_89f810": "e67d8e9efed3d78a915cea803fb22f31ef549959f123e1eb74f0bbf571a130b3",
         "dataseg_masm": "ff75b5edf71fcdd728bfcc4916fdc026d2a9812060fd82e3f0ae9bc7915a467e"
       }
     },
@@ -29,7 +29,7 @@
         "bss_pool_560000_6e0000": "8e92a536030ec3e292f7a2ade36879b978331b83074c9c8750ba310468ef3a1d",
         "bss_tables_6e0000_750000": "13db6345ff7e1dba6c31aaafe66823cc7e3c1f96a8293fafbe4249d797e4470c",
         "bss_pool_750000_85d000": "40fcecc25793dbae44558c385d41532a046168886acaebfa49d1f60f11acda06",
-        "bss_hot_sim_state_85d000_89f810": "8b172825941685dc16811635890b0c41dde0f66d51e9291d6c8fc29c029f7546",
+        "bss_hot_sim_state_85d000_89f810": "32dc1eb429210311f094cf7997fa397a5200e6e242623a2b33b482da707e8dcc",
         "dataseg_masm": "ff75b5edf71fcdd728bfcc4916fdc026d2a9812060fd82e3f0ae9bc7915a467e"
       }
     },
@@ -41,7 +41,7 @@
         "bss_pool_560000_6e0000": "dc91f97bedf04110c25cc2d9e3de5378184123292073c97369d2aa697ddb5fe4",
         "bss_tables_6e0000_750000": "791e36bdcd3e39d54c548aec263e1bb2b83cc2fddd34b44e3cc3bd23bdc4a5fe",
         "bss_pool_750000_85d000": "40fcecc25793dbae44558c385d41532a046168886acaebfa49d1f60f11acda06",
-        "bss_hot_sim_state_85d000_89f810": "063a05edc01eea4d5759fb755de82d9e072dd452ceb59aa0d0eaf508b409d2fd",
+        "bss_hot_sim_state_85d000_89f810": "3d3e363beb83f6f46b170e949f9109ba9037ca915e25bfe1e04b821a41bb6d6d",
         "dataseg_masm": "ff75b5edf71fcdd728bfcc4916fdc026d2a9812060fd82e3f0ae9bc7915a467e"
       }
     },
@@ -53,7 +53,7 @@
         "bss_pool_560000_6e0000": "82af7fcc47e712748477906dcf093c1837e4f527197ec884bee4a9831eb45ea6",
         "bss_tables_6e0000_750000": "f89a94d24cbb3883baa92fb239aaa3cf82c4b3c6419396eb5ed2a7367a71a8e6",
         "bss_pool_750000_85d000": "40fcecc25793dbae44558c385d41532a046168886acaebfa49d1f60f11acda06",
-        "bss_hot_sim_state_85d000_89f810": "46267abf4c094f49e1d39911c2cefdc26447a2e0b657707456c33b9ed8bce27a",
+        "bss_hot_sim_state_85d000_89f810": "51c7512807fe2ded77cb86cb740d9f392705a4950c0f601ca60a1c3c370239d8",
         "dataseg_masm": "ff75b5edf71fcdd728bfcc4916fdc026d2a9812060fd82e3f0ae9bc7915a467e"
       }
     }

@@ -447,6 +447,10 @@ static HANDLE g_nv2a_ack_thread = NULL;
 static volatile LONG g_nv2a_ack_stop = 0;
 static volatile LONG g_xbox_virtual_tick_mode = 0;
 static volatile uint32_t g_xbox_virtual_tick_value = 0;
+static volatile LONG g_xbox_tick_clock_scale = 1;
+static int g_xbox_tick_scale_init = 0;
+static uint32_t g_xbox_tick_scale_base_host = 0;
+static uint32_t g_xbox_tick_scale_base_guest = 0;
 static SRWLOCK g_xbox_virtual_tick_lock = SRWLOCK_INIT;
 
 /*
@@ -1957,9 +1961,21 @@ static DWORD WINAPI nv2a_ack_thread(LPVOID param)
          * millisecond unit, so the rate matches. */
         if (!InterlockedCompareExchange(&g_xbox_virtual_tick_mode, 0, 0)) {
             AcquireSRWLockExclusive(&g_xbox_virtual_tick_lock);
-            if (!g_xbox_virtual_tick_mode)
+            if (!g_xbox_virtual_tick_mode) {
+                uint32_t host_ms = GetTickCount();
+                uint32_t scale = (uint32_t)InterlockedCompareExchange(&g_xbox_tick_clock_scale, 1, 1);
+                uint32_t out_ms = host_ms;
+                if (scale > 1u) {
+                    if (!g_xbox_tick_scale_init) {
+                        g_xbox_tick_scale_base_host = host_ms;
+                        g_xbox_tick_scale_base_guest = host_ms;
+                        g_xbox_tick_scale_init = 1;
+                    }
+                    out_ms = g_xbox_tick_scale_base_guest + (host_ms - g_xbox_tick_scale_base_host) * scale;
+                }
                 *(volatile uint32_t *)((uintptr_t)(XBOX_KERNEL_DATA_BASE + KDATA_TICK_COUNT)
-                                       + g_memory_offset) = GetTickCount();
+                                       + g_memory_offset) = out_ms;
+            }
             ReleaseSRWLockExclusive(&g_xbox_virtual_tick_lock);
         }
 
@@ -1989,6 +2005,31 @@ int xbox_GetVirtualTickInit(uint32_t *out_ms)
         *out_ms = g_xbox_virtual_tick_value;
     ReleaseSRWLockShared(&g_xbox_virtual_tick_lock);
     return enabled;
+}
+
+void xbox_SetTickClockScale(uint32_t scale)
+{
+    if (scale < 1u) scale = 1u;
+    if (scale > 4u) scale = 4u;
+    AcquireSRWLockExclusive(&g_xbox_virtual_tick_lock);
+    if (g_xbox_tick_scale_init) {
+        uint32_t host_ms = GetTickCount();
+        uint32_t cur_scale = (uint32_t)InterlockedCompareExchange(&g_xbox_tick_clock_scale, 1, 1);
+        g_xbox_tick_scale_base_guest += (host_ms - g_xbox_tick_scale_base_host) * cur_scale;
+        g_xbox_tick_scale_base_host = host_ms;
+    } else if (scale > 1u) {
+        uint32_t host_ms = GetTickCount();
+        g_xbox_tick_scale_base_host = host_ms;
+        g_xbox_tick_scale_base_guest = host_ms;
+        g_xbox_tick_scale_init = 1;
+    }
+    InterlockedExchange(&g_xbox_tick_clock_scale, (LONG)scale);
+    ReleaseSRWLockExclusive(&g_xbox_virtual_tick_lock);
+}
+
+uint32_t xbox_GetTickClockScale(void)
+{
+    return (uint32_t)InterlockedCompareExchange(&g_xbox_tick_clock_scale, 1, 1);
 }
 
 static void xbox_Nv2aAckStart(void)

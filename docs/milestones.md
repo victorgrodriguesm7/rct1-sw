@@ -130,6 +130,9 @@ flags, proving zero simulation drift when disabled.
 - Widescreen 16:9 presentation (1280×720 handheld / 1920×1080 docked) without
   distorting HUD or simulation.
 - Switch button labels/wording (`+`/`-`, `A`/`B`/`X`/`Y`, neutral storage text).
+- Optional Joy-Con controller preview in the tutorial (swapping the original
+  Xbox controller preview graphic in `tutTextures.xpr` at presentation time
+  using clean-room artwork, with zero simulation impact).
 - Optional touch-screen cursor support on Switch handheld mode (maps cleanly
   to virtual cursor input without altering simulation logic).
 - Optional fast-forward / uncapped frame pacing (simulation tick stays exact).

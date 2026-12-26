@@ -52,6 +52,11 @@ set(RCT1SW_SOURCES
     src/boot/main.c
     src/boot/verify.c
     src/overrides/recomp_manual.c
+    src/platform/enhancements.c
+    src/platform/enhancements_test.c
+    src/platform/joycon_preview.c
+    src/platform/switch_labels.c
+    src/platform/touch_cursor.c
     src/platform/vk_nv2a.c
 )
 

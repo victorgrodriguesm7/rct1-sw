@@ -40,6 +40,8 @@ int usb_gamepad_control(int pad, const UsbSetup *setup, uint8_t *out, int max);
 int usb_gamepad_report(int pad, uint8_t *out, int max);
 /* A replay source supplies the 18-byte payload after the report header. */
 extern void (*usb_gamepad_replay)(int pad, uint8_t *payload);
+/* Optional host input overlay (e.g. touch-to-virtual-cursor); ignored during replay. */
+extern void (*usb_gamepad_overlay)(int pad, uint8_t *report20);
 
 /* The address the host assigned pad `pad` with SET_ADDRESS, 0 until it does,
  * and whether it has been configured. */

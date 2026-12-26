@@ -169,13 +169,13 @@
       "reason": "DirectSound music-stream slot 1 (base 0x00888840) 3x XMEDIAPACKET completion statuses (+0x0C..+0x14) and async stream/playback cursors (+0x18..+0x1C), polled by Sleep(16) worker thread 0x0019AF80"
     },
     {
-      "id": "music_stream_buf_0_ptrs",
+      "id": "music_stream_buf_0_state",
       "va": "0x00888B2C",
-      "size": "0x00000014",
-      "struct_type": "MusicStreamBuffer0 (CRT heap ptrs)",
+      "size": "0x00000020",
+      "struct_type": "MusicStreamBuffer0 (heap ptrs + active ring half)",
       "callsite_va": "0x0019D6C7",
       "ordinal": 0,
-      "reason": "CRT heap buffer pointers inside music stream object 0 (0x00888B18..0x00888B57)"
+      "reason": "CRT heap pointers and active double-buffer ring half (0x00888B40..0x00888B4B) inside music stream object 0 (0x00888B18..0x00888B57), updated asynchronously by Sleep(16) music worker thread 0x0019AF80 (symmetric with music_stream_buf_1_state)"
     },
     {
       "id": "music_stream_buf_1_state",
