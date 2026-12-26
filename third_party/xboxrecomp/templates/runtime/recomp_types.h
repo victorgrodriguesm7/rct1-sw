@@ -272,6 +272,79 @@ extern RECOMP_TLS uint32_t g_seh_ebp;
 #define RECOMP_ATOMIC_ADD32(p, v)     ((uint32_t)_InterlockedExchangeAdd((volatile long *)(p), (long)(v)))
 #define RECOMP_ATOMIC_CAS32(p, cmp, val)     ((uint32_t)_InterlockedCompareExchange((volatile long *)(p),                                            (long)(val), (long)(cmp)))
 #define RECOMP_ATOMIC_CAS64(p, cmp, val)     ((uint64_t)_InterlockedCompareExchange64((volatile __int64 *)(p),                                            (__int64)(val), (__int64)(cmp)))
+#elif defined(__aarch64__)
+/* AArch64 hardware atomics (ldaxr/stlxr, LSE ldaddal/casal) fault with
+ * Alignment Fault on unaligned addresses (e.g. real Nintendo Switch hardware),
+ * whereas x86 `lock` instructions accept arbitrary alignment. Fast-path aligned
+ * addresses with native atomics and fall back to a shared spinlock + byte-safe
+ * memcpy when unaligned. */
+extern volatile int g_recomp_unaligned_atomic_lock;
+
+static __forceinline void recomp_unaligned_atomic_lock(void)
+{
+    while (__atomic_test_and_set(&g_recomp_unaligned_atomic_lock, __ATOMIC_ACQUIRE)) {
+        __asm__ __volatile__("yield" ::: "memory");
+    }
+}
+
+static __forceinline void recomp_unaligned_atomic_unlock(void)
+{
+    __atomic_clear(&g_recomp_unaligned_atomic_lock, __ATOMIC_RELEASE);
+}
+
+static __forceinline uint32_t recomp_atomic_add32_a64(volatile void *p, uint32_t v)
+{
+    if ((((uintptr_t)p) & 3u) == 0u) {
+        return __atomic_fetch_add((volatile uint32_t *)p, v, __ATOMIC_SEQ_CST);
+    }
+    recomp_unaligned_atomic_lock();
+    uint32_t cur = 0;
+    memcpy(&cur, (const void *)p, sizeof(cur));
+    uint32_t next = cur + v;
+    memcpy((void *)p, &next, sizeof(next));
+    recomp_unaligned_atomic_unlock();
+    return cur;
+}
+
+static __forceinline uint32_t recomp_atomic_cas32_a64(volatile void *p, uint32_t cmp, uint32_t val)
+{
+    if ((((uintptr_t)p) & 3u) == 0u) {
+        uint32_t expected = cmp;
+        __atomic_compare_exchange_n((volatile uint32_t *)p, &expected, val, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        return expected;
+    }
+    recomp_unaligned_atomic_lock();
+    uint32_t cur = 0;
+    memcpy(&cur, (const void *)p, sizeof(cur));
+    if (cur == cmp) {
+        memcpy((void *)p, &val, sizeof(val));
+    }
+    recomp_unaligned_atomic_unlock();
+    return cur;
+}
+
+static __forceinline uint64_t recomp_atomic_cas64_a64(volatile void *p, uint64_t cmp, uint64_t val)
+{
+    if ((((uintptr_t)p) & 7u) == 0u) {
+        uint64_t expected = cmp;
+        __atomic_compare_exchange_n((volatile uint64_t *)p, &expected, val, 0,
+                                    __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+        return expected;
+    }
+    recomp_unaligned_atomic_lock();
+    uint64_t cur = 0;
+    memcpy(&cur, (const void *)p, sizeof(cur));
+    if (cur == cmp) {
+        memcpy((void *)p, &val, sizeof(val));
+    }
+    recomp_unaligned_atomic_unlock();
+    return cur;
+}
+
+#define RECOMP_ATOMIC_ADD32(p, v)        recomp_atomic_add32_a64((volatile void *)(p), (uint32_t)(v))
+#define RECOMP_ATOMIC_CAS32(p, cmp, val) recomp_atomic_cas32_a64((volatile void *)(p), (uint32_t)(cmp), (uint32_t)(val))
+#define RECOMP_ATOMIC_CAS64(p, cmp, val) recomp_atomic_cas64_a64((volatile void *)(p), (uint64_t)(cmp), (uint64_t)(val))
 #else
 #define RECOMP_ATOMIC_ADD32(p, v)     ((uint32_t)__sync_fetch_and_add((volatile uint32_t *)(p), (uint32_t)(v)))
 #define RECOMP_ATOMIC_CAS32(p, cmp, val)     ((uint32_t)__sync_val_compare_and_swap((volatile uint32_t *)(p),                                            (uint32_t)(cmp), (uint32_t)(val)))
@@ -680,6 +753,68 @@ void recomp_trace_esp(const char *name, const char *tag);
 #define MEM8(addr)   (*(volatile uint8_t  *)XBOX_PTR(addr))
 #define MEM16(addr)  (*(volatile uint16_t *)XBOX_PTR(addr))
 #define MEM32(addr)  (*(volatile uint32_t *)XBOX_PTR(addr))
+
+/* Software-dispatched MMIO accessors used by hardware driver sections
+ * (DSOUND/XPP/DOLBY) on platforms like Nintendo Switch where page-fault
+ * MMIO traps are unavailable or slow. Zero overhead on PC (!RECOMP_SOFT_MMIO). */
+#if defined(RECOMP_SOFT_MMIO)
+extern uint8_t  xbox_SoftMmioRead8(uint32_t va);
+extern uint16_t xbox_SoftMmioRead16(uint32_t va);
+extern uint32_t xbox_SoftMmioRead32(uint32_t va);
+extern void     xbox_SoftMmioWrite8(uint32_t va, uint8_t val);
+extern void     xbox_SoftMmioWrite16(uint32_t va, uint16_t val);
+extern void     xbox_SoftMmioWrite32(uint32_t va, uint32_t val);
+
+static inline uint8_t recomp_mmio_rd8(uint32_t a) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0))
+        return xbox_SoftMmioRead8(a);
+    return MEM8(a);
+}
+static inline uint16_t recomp_mmio_rd16(uint32_t a) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0))
+        return xbox_SoftMmioRead16(a);
+    return MEM16(a);
+}
+static inline uint32_t recomp_mmio_rd32(uint32_t a) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0))
+        return xbox_SoftMmioRead32(a);
+    return MEM32(a);
+}
+static inline void recomp_mmio_wr8(uint32_t a, uint8_t v) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0)) {
+        xbox_SoftMmioWrite8(a, v);
+        return;
+    }
+    MEM8(a) = v;
+}
+static inline void recomp_mmio_wr16(uint32_t a, uint16_t v) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0)) {
+        xbox_SoftMmioWrite16(a, v);
+        return;
+    }
+    MEM16(a) = v;
+}
+static inline void recomp_mmio_wr32(uint32_t a, uint32_t v) {
+    if (__builtin_expect(a >= 0xFE800000u && a < 0xFEF00000u, 0)) {
+        xbox_SoftMmioWrite32(a, v);
+        return;
+    }
+    MEM32(a) = v;
+}
+#define RECOMP_MMIO_RD8(addr)       recomp_mmio_rd8((uint32_t)(addr))
+#define RECOMP_MMIO_RD16(addr)      recomp_mmio_rd16((uint32_t)(addr))
+#define RECOMP_MMIO_RD32(addr)      recomp_mmio_rd32((uint32_t)(addr))
+#define RECOMP_MMIO_WR8(addr, val)  recomp_mmio_wr8((uint32_t)(addr), (uint8_t)(val))
+#define RECOMP_MMIO_WR16(addr, val) recomp_mmio_wr16((uint32_t)(addr), (uint16_t)(val))
+#define RECOMP_MMIO_WR32(addr, val) recomp_mmio_wr32((uint32_t)(addr), (uint32_t)(val))
+#else
+#define RECOMP_MMIO_RD8(addr)       MEM8(addr)
+#define RECOMP_MMIO_RD16(addr)      MEM16(addr)
+#define RECOMP_MMIO_RD32(addr)      MEM32(addr)
+#define RECOMP_MMIO_WR8(addr, val)  (MEM8(addr)  = (val))
+#define RECOMP_MMIO_WR16(addr, val) (MEM16(addr) = (val))
+#define RECOMP_MMIO_WR32(addr, val) (MEM32(addr) = (val))
+#endif
 
 /** Signed memory reads. */
 #define SMEM8(addr)  (*(volatile int8_t   *)XBOX_PTR(addr))
@@ -1539,10 +1674,29 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va);
  * 2's static init, where the clobber demonstrably exists. It is the right tool
  * for vtable-dispatch-heavy code and the wrong one for early boot.
  */
+#if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_LOCAL_REGS)
+#define RECOMP_REG_DECL() \
+    const uintptr_t _r_mem = (uintptr_t)g_xbox_mem_offset; \
+    uint32_t _r_eax = g_eax, _r_ecx = g_ecx, _r_edx = g_edx, _r_esp = g_esp; \
+    uint32_t _r_ebx = g_ebx, _r_esi = g_esi, _r_edi = g_edi; \
+    (void)_r_mem; (void)_r_eax; (void)_r_ecx; (void)_r_edx; (void)_r_esp; \
+    (void)_r_ebx; (void)_r_esi; (void)_r_edi
+#define RECOMP_REG_SAVE() \
+    do { g_eax = _r_eax; g_ecx = _r_ecx; g_edx = _r_edx; g_esp = _r_esp; \
+         g_ebx = _r_ebx; g_esi = _r_esi; g_edi = _r_edi; } while (0)
+#define RECOMP_REG_LOAD() \
+    do { _r_eax = g_eax; _r_ecx = g_ecx; _r_edx = g_edx; _r_esp = g_esp; \
+         _r_ebx = g_ebx; _r_esi = g_esi; _r_edi = g_edi; } while (0)
+#else
+#define RECOMP_REG_DECL() ((void)0)
+#define RECOMP_REG_SAVE() ((void)0)
+#define RECOMP_REG_LOAD() ((void)0)
+#endif
+
 #ifdef RECOMP_ABI_CHECK
 void recomp_abi_violation_log(uint32_t va, uint32_t ebx0, uint32_t esi0,
                               uint32_t edi0, uint32_t esp0);
-#define RECOMP_ABI_CALL(va, fn) do { \
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
     uint32_t _ab = g_ebx, _as = g_esi, _ad = g_edi, _ap = g_esp; \
     (fn)(); \
     if (g_ebx != _ab || g_esi != _as || g_edi != _ad || g_esp < _ap + 4) \
@@ -1554,32 +1708,53 @@ void recomp_abi_violation_log(uint32_t va, uint32_t ebx0, uint32_t esi0,
  * of two situations shows which functions one of them runs and the other does not. */
 void recomp_call_profile_hit(uint32_t va);
 #if defined(RECOMP_CALL_PROFILE_VA) && defined(RECOMP_CALL_PROFILE_VA2) && defined(RECOMP_CALL_PROFILE_VA3) && defined(RECOMP_CALL_PROFILE_VA4)
-#define RECOMP_ABI_CALL(va, fn) do { \
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
     if ((va) == RECOMP_CALL_PROFILE_VA || (va) == RECOMP_CALL_PROFILE_VA2 || \
         (va) == RECOMP_CALL_PROFILE_VA3 || (va) == RECOMP_CALL_PROFILE_VA4) recomp_call_profile_hit(va); \
     (fn)(); \
 } while (0)
 #elif defined(RECOMP_CALL_PROFILE_VA) && defined(RECOMP_CALL_PROFILE_VA2) && defined(RECOMP_CALL_PROFILE_VA3)
-#define RECOMP_ABI_CALL(va, fn) do { \
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
     if ((va) == RECOMP_CALL_PROFILE_VA || (va) == RECOMP_CALL_PROFILE_VA2 || \
         (va) == RECOMP_CALL_PROFILE_VA3) recomp_call_profile_hit(va); \
     (fn)(); \
 } while (0)
 #elif defined(RECOMP_CALL_PROFILE_VA) && defined(RECOMP_CALL_PROFILE_VA2)
-#define RECOMP_ABI_CALL(va, fn) do { \
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
     if ((va) == RECOMP_CALL_PROFILE_VA || (va) == RECOMP_CALL_PROFILE_VA2) recomp_call_profile_hit(va); \
     (fn)(); \
 } while (0)
 #elif defined(RECOMP_CALL_PROFILE_VA)
-#define RECOMP_ABI_CALL(va, fn) do { \
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
     if ((va) == RECOMP_CALL_PROFILE_VA) recomp_call_profile_hit(va); \
     (fn)(); \
 } while (0)
 #else
-#define RECOMP_ABI_CALL(va, fn) do { recomp_call_profile_hit(va); (fn)(); } while(0)
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { recomp_call_profile_hit(va); (fn)(); } while(0)
 #endif
+#elif defined(RECOMP_NX_PROFILE_HOOK)
+/* Low-overhead console sampling profiler hook (Switch M7): records the active
+ * guest VA in a single volatile 32-bit slot sampled at 1 kHz on core 2 when
+ * RECOMP_NX_PROFILE=1. Zero branches and zero function calls per call site. */
+extern volatile uint32_t g_recomp_cur_va;
+#define _RECOMP_ABI_CALL_RAW(va, fn) do { \
+    uint32_t _recomp_prev_va = g_recomp_cur_va; \
+    g_recomp_cur_va = (va); \
+    (fn)(); \
+    g_recomp_cur_va = _recomp_prev_va; \
+} while (0)
 #else
-#define RECOMP_ABI_CALL(va, fn) (fn)()
+#define _RECOMP_ABI_CALL_RAW(va, fn) (fn)()
+#endif
+
+#if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_LOCAL_REGS)
+#define RECOMP_ABI_CALL(va, fn) do { \
+    RECOMP_REG_SAVE(); \
+    _RECOMP_ABI_CALL_RAW(va, fn); \
+    RECOMP_REG_LOAD(); \
+} while (0)
+#else
+#define RECOMP_ABI_CALL(va, fn) _RECOMP_ABI_CALL_RAW(va, fn)
 #endif
 
 /* A guarded arm of an indirect call. When a recorded run saw a call site
@@ -1644,7 +1819,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     /* Skip garbage VAs outside code section + kernel thunk range */ \
     if (!RECOMP_ICALL_IS_CODE(_va)) { \
         recomp_icall_not_code_log(_va); \
-        g_esp += 4; eax = 0; break; \
+        esp += 4; eax = 0; break; \
     } \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
     if (!_fn) _fn = recomp_lookup(_va); \
@@ -1652,7 +1827,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
                RECOMP_ABI_CALL(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
-           recomp_icall_fail_log(_va); g_esp += 4; eax = 0; } \
+           recomp_icall_fail_log(_va); esp += 4; eax = 0; } \
 } while(0)
 
 /**
@@ -1670,7 +1845,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     g_icall_count++; \
     if (!RECOMP_ICALL_IS_CODE(_va)) { \
         recomp_icall_not_code_log(_va); \
-        g_esp = (saved_esp); eax = 0; break; \
+        esp = (saved_esp); eax = 0; break; \
     } \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
     if (!_fn) _fn = recomp_lookup(_va); \
@@ -1678,7 +1853,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
                RECOMP_ABI_CALL(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
-           recomp_icall_fail_log(_va); g_esp = (saved_esp); eax = 0; } \
+           recomp_icall_fail_log(_va); esp = (saved_esp); eax = 0; } \
 } while(0)
 
 /* Caller cleanup: a failed call pops only its return address. */
@@ -1690,7 +1865,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     g_icall_count++; \
     if (!RECOMP_ICALL_IS_CODE(_va)) { \
         recomp_icall_not_code_log(_va); \
-        g_esp += 4; eax = 0; break; \
+        esp += 4; eax = 0; break; \
     } \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
     if (!_fn) _fn = recomp_lookup(_va); \
@@ -1698,7 +1873,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
                RECOMP_ABI_CALL(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
-           recomp_icall_fail_log(_va); g_esp += 4; eax = 0; } \
+           recomp_icall_fail_log(_va); esp += 4; eax = 0; } \
 } while(0)
 
 /**
@@ -1716,7 +1891,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     g_icall_count++; \
     if (!RECOMP_ICALL_IS_CODE(_va)) { \
         recomp_icall_not_code_log(_va); \
-        g_esp = (saved_esp); eax = 0; break; \
+        esp = (saved_esp); eax = 0; break; \
     } \
     RECOMP_ICALL_OBSERVE_SITE((site), _va); \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
@@ -1725,7 +1900,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
                RECOMP_ABI_CALL(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
-           recomp_icall_fail_log(_va); g_esp = (saved_esp); eax = 0; } \
+           recomp_icall_fail_log(_va); esp = (saved_esp); eax = 0; } \
 } while(0)
 
 /* Caller cleanup: a failed call pops only its return address. */
@@ -1737,7 +1912,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     g_icall_count++; \
     if (!RECOMP_ICALL_IS_CODE(_va)) { \
         recomp_icall_not_code_log(_va); \
-        g_esp += 4; eax = 0; break; \
+        esp += 4; eax = 0; break; \
     } \
     RECOMP_ICALL_OBSERVE_SITE((site), _va); \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
@@ -1746,7 +1921,7 @@ void xbox_GuestCpuPreempt(uint32_t va);
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
                RECOMP_ABI_CALL(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
-           recomp_icall_fail_log(_va); g_esp += 4; eax = 0; } \
+           recomp_icall_fail_log(_va); esp += 4; eax = 0; } \
 } while(0)
 
 /**
@@ -1758,11 +1933,12 @@ void xbox_GuestCpuPreempt(uint32_t va);
  */
 #define RECOMP_ITAIL(xbox_va) do { \
     uint32_t _va = (uint32_t)(xbox_va); \
+    RECOMP_REG_SAVE(); \
     recomp_func_t _fn = recomp_lookup_manual(_va); \
     if (!_fn) _fn = recomp_lookup(_va); \
     if (!_fn) _fn = recomp_lookup_kernel(_va); \
     if (_fn) { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_RESOLVED); \
-               RECOMP_ABI_CALL(_va, _fn); } \
+               _RECOMP_ABI_CALL_RAW(_va, _fn); } \
     else { RECOMP_ICALL_OBSERVE(_va, RECOMP_ICALL_SEEN_UNRESOLVED); \
            recomp_icall_fail_log(_va); g_esp += 4; g_eax = 0; } \
 } while(0)
@@ -2331,5 +2507,39 @@ static inline RecompMmx MMX_PSADBW(RecompMmx a, RecompMmx b) {
  * enumerates every site whether or not it is ever reached. */
 void recomp_unimpl(const char *text, uint32_t va);
 #define RECOMP_UNIMPL(_text, _va) recomp_unimpl((_text), (_va))
+
+#if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_LOCAL_REGS)
+#undef eax
+#undef ecx
+#undef edx
+#undef esp
+#undef ebx
+#undef esi
+#undef edi
+#define eax _r_eax
+#define ecx _r_ecx
+#define edx _r_edx
+#define esp _r_esp
+#define ebx _r_ebx
+#define esi _r_esi
+#define edi _r_edi
+#undef XBOX_PTR
+#define XBOX_PTR(addr) ((uintptr_t)(uint32_t)(addr) + _r_mem)
+#endif
+
+#if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_NONVOLATILE_MEM)
+#undef MEM8
+#undef MEM16
+#undef MEM32
+#undef SMEM8
+#undef SMEM16
+#undef SMEM32
+#define MEM8(addr)   (*(uint8_t  *)XBOX_PTR(addr))
+#define MEM16(addr)  (*(uint16_t *)XBOX_PTR(addr))
+#define MEM32(addr)  (*(uint32_t *)XBOX_PTR(addr))
+#define SMEM8(addr)  (*(int8_t   *)XBOX_PTR(addr))
+#define SMEM16(addr) (*(int16_t  *)XBOX_PTR(addr))
+#define SMEM32(addr) (*(int32_t  *)XBOX_PTR(addr))
+#endif
 
 #endif /* RECOMP_TYPES_H */

@@ -222,6 +222,87 @@ def _is_safe_icall(line):
         "RECOMP_ICALL_SAFE_CC", "RECOMP_ICALL_SAFE_AT_CC"))
 
 
+def _rewrite_soft_mmio_expr(s):
+    """Rewrite MEM8/MEM16/MEM32 reads and writes in a single C statement line
+    to RECOMP_MMIO_RD*/RECOMP_MMIO_WR* so platforms without page-fault MMIO
+    traps (e.g. Nintendo Switch) can service APU/AC'97/OHCI in software."""
+    out = []
+    i = 0
+    n = len(s)
+    while i < n:
+        matched = None
+        for bits in ("32", "16", "8"):
+            tok = f"MEM{bits}("
+            if s.startswith(tok, i):
+                prev = s[i - 1] if i > 0 else " "
+                if prev == "&" or prev.isalnum() or prev == "_":
+                    break
+                matched = (bits, len(tok))
+                break
+        if not matched:
+            out.append(s[i])
+            i += 1
+            continue
+        bits, tlen = matched
+        # Find matching ')'
+        depth = 1
+        j = i + tlen
+        while j < n and depth > 0:
+            if s[j] == "(":
+                depth += 1
+            elif s[j] == ")":
+                depth -= 1
+            j += 1
+        if depth != 0:
+            out.append(s[i])
+            i += 1
+            continue
+        addr_expr = _rewrite_soft_mmio_expr(s[i + tlen : j - 1])
+        # Check for plain assignment ' = <rhs>;'
+        k = j
+        while k < n and s[k] == " ":
+            k += 1
+        if k < n and s[k] == "=" and (k + 1 >= n or s[k + 1] != "="):
+            # Find statement-ending ';' at balanced paren/brace depth
+            m = k + 1
+            pdepth = 0
+            while m < n:
+                ch = s[m]
+                if ch in "({":
+                    pdepth += 1
+                elif ch in ")}":
+                    if pdepth == 0:
+                        break
+                    pdepth -= 1
+                elif ch == ";" and pdepth == 0:
+                    break
+                m += 1
+            if m < n and s[m] == ";":
+                rhs_expr = _rewrite_soft_mmio_expr(s[k + 1 : m].strip())
+                out.append(f"RECOMP_MMIO_WR{bits}({addr_expr}, {rhs_expr});")
+                i = m + 1
+                continue
+        out.append(f"RECOMP_MMIO_RD{bits}({addr_expr})")
+        i = j
+    return "".join(out)
+
+
+def _rewrite_soft_mmio(lines):
+    out = []
+    for line in lines:
+        if "MEM8(" in line or "MEM16(" in line or "MEM32(" in line:
+            # Preserve trailing /* ... */ comment verbatim
+            cidx = line.find("/*")
+            if cidx >= 0:
+                code_part, comment_part = line[:cidx], line[cidx:]
+                out.append(_rewrite_soft_mmio_expr(code_part) + comment_part)
+            else:
+                out.append(_rewrite_soft_mmio_expr(line))
+        else:
+            out.append(line)
+    return out
+
+
 def _fixup_icall_esp_save(lines):
     """
     Post-process generated C lines to insert _icall_esp save points.
@@ -319,13 +400,66 @@ def _fixup_icall_esp_save(lines):
         if i in insert_before:
             # Determine indentation from the current line
             indent = line[:len(line) - len(line.lstrip())]
-            result.append(f"{indent}{{ uint32_t _icall_esp = g_esp;")
+            result.append(f"{indent}{{ uint32_t _icall_esp = esp;")
         result.append(line)
         if _is_safe_icall(line):
             indent = line[:len(line) - len(line.lstrip())]
             result.append(f"{indent}}}")
 
     return result
+
+
+_TAIL_CALL_RE = re.compile(r'(\bsub_[0-9A-Fa-f]+\(\);\s*return;)')
+_SETJMP_OPEN_RE = re.compile(r'(if\s*\(setjmp\([^;]+\)\)\s*\{)')
+
+
+def _wrap_local_regs(lines):
+    """Wrap translated function bodies with RECOMP_REG_DECL / RECOMP_REG_SAVE.
+
+    When compiled with -DRECOMP_LOCAL_REGS=1, keeps x86 GPRs (eax..edi, esp)
+    and g_xbox_mem_offset in function-local C variables (native CPU registers)
+    instead of spilling/reloading TLS on every volatile MEM* access.
+    When RECOMP_LOCAL_REGS is not defined, the macros expand to ((void)0).
+    """
+    out = []
+    inserted_decl = False
+    for line in lines:
+        if not inserted_decl and line.strip() == "{":
+            out.append(line)
+            out.append("    RECOMP_REG_DECL();")
+            inserted_decl = True
+            continue
+        if inserted_decl:
+            if "setjmp(" in line:
+                line = _SETJMP_OPEN_RE.sub(r'\1 RECOMP_REG_LOAD();', line)
+            if "return;" in line:
+                if "if (!recomp_esp_unwind(" in line:
+                    line = line.replace(
+                        "if (!recomp_esp_unwind(",
+                        "RECOMP_REG_SAVE(); if (!recomp_esp_unwind(",
+                        1,
+                    )
+                elif "RECOMP_ITAIL(" in line:
+                    # RECOMP_ITAIL already saves before jumping; only save on
+                    # any earlier non-ITAIL return; on the same line (setjmp).
+                    parts = line.split("RECOMP_ITAIL(")
+                    parts[0] = parts[0].replace("return;", "RECOMP_REG_SAVE(); return;")
+                    line = "RECOMP_ITAIL(".join(parts)
+                elif _TAIL_CALL_RE.search(line):
+                    line = _TAIL_CALL_RE.sub(r'RECOMP_REG_SAVE(); \1', line)
+                else:
+                    line = line.replace("return;", "RECOMP_REG_SAVE(); return;")
+        out.append(line)
+    if inserted_decl:
+        # Ensure fall-off-the-end functions also flush local registers.
+        for ln in reversed(out):
+            s = ln.strip()
+            if not s or (s.startswith("/*") and s.endswith("*/")):
+                continue
+            if not s.endswith("return;") and "return;" not in s:
+                out.append("    RECOMP_REG_SAVE();")
+            break
+    return out
 
 
 # The x87 stack accessors the lifter's output is written against. Module-level
@@ -3566,6 +3700,19 @@ class FunctionTranslator:
         # We insert "uint32_t _icall_esp = g_esp;" before the first arg push.
         lines = _fixup_icall_esp_save(lines)
 
+        # Hardware driver sections (DSOUND/XPP/DOLBY) access MCPX MMIO
+        # registers (APU 0xFE800000, AC'97 0xFEC00000, OHCI 0xFED00000).
+        # Route their MEM8/16/32 through RECOMP_MMIO_RD*/WR* so Switch can
+        # dispatch MMIO in software with zero overhead on PC (!RECOMP_SOFT_MMIO).
+        _home_sec = next(
+            (s.name for s in _config._SECTIONS if s.va <= start < s.va + s.va_size),
+            "",
+        )
+        if _home_sec in ("DSOUND", "XPP", "DOLBY"):
+            lines = _rewrite_soft_mmio(lines)
+
+        lines = _wrap_local_regs(lines)
+
         # Validate: comment out goto targets that reference missing labels
         # (dead code after unconditional jumps may reference non-existent labels)
         import re
@@ -4177,6 +4324,7 @@ class BatchTranslator:
                 " */",
                 "",
                 "#define RECOMP_GENERATED_CODE",
+                "#undef RECOMP_LOCAL_REGS",
                 f'#include "{header_name}"',
                 '#include <math.h>',
                 "",
