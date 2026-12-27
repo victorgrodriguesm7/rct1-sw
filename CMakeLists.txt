@@ -145,9 +145,14 @@ elseif(NINTENDO_SWITCH)
     if(SWITCH_NACPTOOL AND SWITCH_ELF2NRO)
         set(RCT1SW_NACP "${CMAKE_CURRENT_BINARY_DIR}/rct1sw.nacp")
         set(RCT1SW_NRO  "${CMAKE_CURRENT_BINARY_DIR}/rct1sw.nro")
+        set(RCT1SW_ICON "${CMAKE_CURRENT_BINARY_DIR}/icon.jpg")
+        set(RCT1SW_ICON_ARG "")
+        if(EXISTS "${RCT1SW_ICON}")
+            set(RCT1SW_ICON_ARG "--icon=${RCT1SW_ICON}")
+        endif()
         add_custom_command(TARGET rct1sw POST_BUILD
-            COMMAND ${SWITCH_NACPTOOL} --create "RollerCoaster Tycoon (rct1-sw)" "rct1-sw" "0.7.0" "${RCT1SW_NACP}"
-            COMMAND ${SWITCH_ELF2NRO} "$<TARGET_FILE:rct1sw>" "${RCT1SW_NRO}" "--nacp=${RCT1SW_NACP}"
+            COMMAND ${SWITCH_NACPTOOL} --create "RollerCoaster Tycoon" "rct1-sw" "0.7.0" "${RCT1SW_NACP}"
+            COMMAND ${SWITCH_ELF2NRO} "$<TARGET_FILE:rct1sw>" "${RCT1SW_NRO}" "--nacp=${RCT1SW_NACP}" ${RCT1SW_ICON_ARG}
             COMMENT "Packaging Nintendo Switch NRO: ${RCT1SW_NRO}"
             VERBATIM
         )
