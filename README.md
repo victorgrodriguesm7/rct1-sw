@@ -60,7 +60,14 @@ Enable them via environment variables on PC or
 | `RCT1SW_FAST_FORWARD` | `1` (default), `2`–`4` | Exact-tick simulation speed multiplier |
 | `RCT1SW_UNCAPPED_FPS` | `0` (default), `1` | Disable presentation VSync (simulation tick stays exact) |
 | `RCT1SW_FPS_HUD` | `0` (default), `1` | On-screen current and 5-second rolling average FPS overlay |
+| `RCT1SW_CPU_BOOST` | `0` (default), `1` | Optional Switch CPU Boost Mode (`1020 -> 1785 MHz`, toggleable live in-game) |
 | `RCT1SW_RENDERER` | `gles2` (Switch default), `cpu` | Select hardware Tegra X1 GLES2 renderer or software fallback |
+
+> [!TIP]
+> On Nintendo Switch, press **`L + ZL + R + ZR`** at any time in-game to open the
+> integrated **Settings Overlay Menu**, toggle options live (including FPS HUD,
+> CPU Boost, Widescreen, Touch Cursor, Fast Forward, and Uncapped FPS), and save
+> directly to `sdmc:/switch/rct1sw/rct1sw_env.txt`.
 
 ---
 
@@ -86,6 +93,7 @@ keyboard, and the Joy-Con tutorial preview.
 | **ZL / ZR** | Left / Right Trigger | Rotate camera / zoom |
 | **+** / **-** | Start / Back | Pause / resume / take control in tutorial |
 | **L3 / R3** | Left / Right Stick Click | Stick click actions |
+| **L + ZL + R + ZR** | *(Switch overlay)* | Open / close integrated Settings Menu (`D-Pad` move, `A`/`←→` change, `B` close) |
 
 ### Handheld Touchscreen (`RCT1SW_TOUCH_CURSOR=1`)
 

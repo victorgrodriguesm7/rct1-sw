@@ -22,6 +22,12 @@
 # Uncapped presentation frame pacing (0 = VSync on, 1 = uncapped)
 #RCT1SW_UNCAPPED_FPS=0
 
+# On-screen current + 5s rolling average FPS overlay
+#RCT1SW_FPS_HUD=1
+
+# Optional Switch CPU Boost Mode (1020 -> 1785 MHz; also toggleable live via L+ZL+R+ZR)
+#RCT1SW_CPU_BOOST=0
+
 # Renderer selection (gles2 = hardware Tegra X1 GPU [default on Switch], cpu = software fallback)
 #RCT1SW_RENDERER=gles2
 

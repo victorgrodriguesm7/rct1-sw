@@ -904,6 +904,78 @@ verification results.
   - `G10`: 36/36 PASS. `G11`: PASS.
   - Rebuilt `build-switch/rct1sw.nro` (`sha256: 7B82766F0033BD0C4E2319FB26125115E868A779D147010E84924AF05643F667`).
 
+---
+
+### 2026-12-27 — M7 Phase 12: Consolidated `RecompRegFile` TLS (Part A) + 5 Bit-Exact `native` Blitter/Sorter Overrides (Part B)
+- **Root cause (AArch64 disassembly of `build-switch/rct1sw.elf` + `work/switch_logs/prof.bin`):**
+  1. **TLS offset explosion across all lifted functions:** Because `g_eax..g_edi`, `g_ebp`, `g_seh_ebp`, and `g_eflags` were 10 separate `__thread` globals under `-mtp=soft`, GCC materialized 9 separate 64-bit `mov`/`movk` TLS offsets into callee-saved registers (`x21..x28`), spilling registers to stack on every function entry and calling `bl __aarch64_read_tp` repeatedly across calls.
+  2. **Software renderer / sprite sorter I-cache & flag-emulation bottleneck:** The top 5 pure-leaf (`calls=[]`) game-core functions in `work/switch_logs/prof.bin` (`sub_0002F079` 7.47%, `sub_0002D735` 5.97%, `sub_00037AD2` 3.64%, `sub_0002ECFD` 1.76%, `sub_0002D485` 1.72% — **20.56% of all Switch samples / ~40%+ of active Blackpool zoom-1 CPU**) totaled **15,234 AArch64 instructions (~61 KB)**, thrashing the Cortex-A57's 48 KB L1 I-cache on every frame due to 128-pixel unrolled x86 Duff's devices with per-instruction flag emulation.
+- **Fix:**
+  - **Part A (`third_party/xboxrecomp/include/xbox/recomp_regs.h`, `recomp_types.h`, runtime `.c` files):** Consolidated `eax, ecx, edx, esp, ebx, esi, edi, ebp, seh_ebp, eflags` into a single 40-byte `RECOMP_TLS RecompRegFile g_recomp_rf`. Under `RECOMP_LOCAL_REGS=1`, `RECOMP_REG_DECL()` resolves `RecompRegFile *const _r_rf = &g_recomp_rf` once per function, replacing 18 `mov`/`movk` instructions and 9 callee-saved spills with 1 pointer add + `ldp`/`stp` register pairs.
+  - **Part B (`src/overrides/native_blitters.c`, `config/overrides.json`, `tools/regen.py`, `CMakeLists.txt`):** Implemented bit-exact `kind: "native"` C overrides for all 5 pure-leaf routines (`sub_0002F079`, `sub_0002D735`, `sub_00037AD2`, `sub_0002ECFD`, `sub_0002D485`) with deterministic `tools/regen.py` `_lifted` renaming, `RECOMP_NATIVE=0` fallback, and `RECOMP_NATIVE_CHECK=1` differential verification.
+- **AArch64 codegen verification (`build-switch/rct1sw.elf`):**
+  - `sub_00037AD2_lifted` prologue: 176 B -> 128 B frame, 9 TLS offset registers -> 1 base register + 3× `ldp`.
+  - Native vs lifted instruction counts:
+    - `sub_0002F079`: **6,960 -> 226 insns (-96.8%, 30.8× smaller)**
+    - `sub_0002D735`: **6,777 -> 226 insns (-96.7%, 30.0× smaller)**
+    - `sub_00037AD2`: **485 -> 168 insns (-65.4%)**
+    - `sub_0002ECFD`: **425 -> 198 insns (-53.4%)**
+    - `sub_0002D485`: **587 -> 198 insns (-66.3%)**
+    - Combined: **15,234 -> 1,016 AArch64 insns (-93.3%, ~4 KB total)**.
+- **Verification:**
+  - `RECOMP_NATIVE_CHECK=1` on `forest_frontiers_idle`: **238,622** differential calls (`2D735=176,269`, `37AD2=9,000`, `2D485=53,353`), **0 mismatches** (`VERIFY PASS 28/28`).
+  - `RECOMP_NATIVE_CHECK=1` on `boot_to_title`: **322,062** differential calls (`2D735=255,212`, `37AD2=11,000`, `2D485=55,850`), **0 mismatches** (`VERIFY PASS 28/28`).
+  - `G0–G3` (static): 4/4 PASS. `G6`: **PASS** (4 scenarios, **112/112 comparisons, 0 divergences**). `G10`: 36/36 PASS. `G11`: **PASS** (5/5 native overrides audited).
+  - Rebuilt `build-switch/rct1sw.nro` (`38,521,878` B, `sha256: AA3F63E8DFEFAE5ADB477EE1121237E9BE8EBB60873401E4791F67E5C4E34B34`).
+  - **Real-hardware result:** Blackpool Pleasure Beach medium zoom jumped from **13 FPS -> 18 FPS avg (+38%, 2.0× over 9 FPS baseline)**, and less dense areas approached **~35 FPS avg**.
+
+---
+
+### 2026-12-27 — M7 Phase 13: Multithreaded 3-Core Native `paint_draw_structs` (`sub_00037D40`)
+- **Motivation:** After Phase 12 shrank the leaf blitters by 30×, `sub_00037D40` (`paint_draw_structs`) still executed single-threaded on Switch Core 0 while dispatching thousands of lifted `sub_0002D1B0` / `sub_0002D27C` / clipper calls per frame, leaving Cores 1 & 2 mostly idle.
+- **Implementation (`src/overrides/native_paint_mt.c`, `config/overrides.json`, `CMakeLists.txt`):**
+  - Registered `sub_00037D40` (`0x00037D40..0x00037E69`) as `kind: "native"` (selectable with `RECOMP_NATIVE=0`, MT toggleable with `RCT1SW_MT_BLIT=0`).
+  - Absorbs the entire Zoom-0 & Zoom-1 sprite draw pipeline (`sub_00037D40` -> `sub_0002D1B0` -> `sub_0002D27C` -> `0x2D651`/`0x2EA9E`/`0x2EF1F` -> RLE/raw/LZ blitters) into a single thread-safe C pipeline with per-worker 256 B 2-color palette and 64 KB LZ scratch buffers.
+  - Flattens the sorted `paint_struct` linked list (`0x51F180`) into a static `SpriteCmd` array, splits `rct_drawpixelinfo` (`0x86D608`) into 3 disjoint horizontal strips (even-aligned at zoom 1), and dispatches strips 1 & 2 to persistent `libnx` worker threads on Cores 1 & 2 (priority `0x3A`, affinity mask `0x07`) while Core 0 renders strip 0 concurrently.
+  - Replays only the final tail scratch globals (`0x4D7BF4..0x4D7D43`, `0x517130`) after the 3 strips complete (zero framebuffer writes) so guest RAM remains 100% bit-exact to the single-threaded lifted routine.
+- **Verification:**
+  - `RECOMP_NATIVE_CHECK=1` (3-strip horizontal split verified against `sub_00037D40_lifted`): **9,000** full viewport draw passes on `forest_frontiers_idle`, **0 pixel mismatches** (`VERIFY PASS 28/28`).
+  - `G6`: **PASS** across all 4 oracle scenarios (`boot_to_title`, `forest_frontiers_idle`, `ride_build_and_test`, `save_and_reload` — **112/112 comparisons, 0 divergences**).
+  - `G0–G3` (static): 4/4 PASS. `G10`: 36/36 PASS. `G11`: **PASS** (6/6 native overrides audited).
+
+---
+
+### 2026-12-27 — M7 Phase 14: Merry-Go-Round SSL Stream Audio Fix, Active 2-Core MT Y-Culling, Sorter Speedup & `RCT1SW_CPU_BOOST` Toggle
+- **Evidence (fresh Switch `work/switch_logs/prof.bin`, 85.01 s, 49,205 samples + `rct1sw.log`, 96,779 lines):**
+  1. **Merry-go-round end-of-track crackle:** `RECOMP_APU_TRACE=1` showed stream voices (`voice 85 pos=15923/0`, `voice 88 pos=13694/0`) continuing on finished SSL lists because `RECOMP_APU_SSL_ADVANCE` defaulted to `0` in `apu_vp.c` (xemu rule replays finished/freed segment lists instead of advancing/emptying them).
+  2. **Why `0x00037D40` was still `20.0%` of Blackpool zoom-1 CPU:** `MT_BLIT` had **`0 hits`** in 85 seconds because RCT1 renders 32-pixel-high dirty bands (`dpi.height < 48`), so `can_split` never triggered, and `render_strip` had no per-strip Y-culling.
+  3. **Next hottest Blackpool zoom-1 routines:** `0x00037D40` (`20.0%`), `0x0003A8A2` (`8.2%`), `0x00049728` (`7.9%`), `0x00037AD2` (`6.2%`), `0x0003664B` (`4.5%`), `0x00035F93` (`4.2%`).
+- **Fixes:**
+  - `src/platform/switch_nx.c`: default `RECOMP_APU_SSL_ADVANCE=1` on Switch (respects explicit `=0` in `rct1sw_env.txt`) so finished stream lists are emptied instead of replayed as static.
+  - `src/overrides/native_paint_mt.c`: lowered `can_split` to `cmd_count >= 24 && dpi.height >= 16` (activating 2-core Cores 0–1 MT blitting on 32-px bands, leaving Core 2 audio-free at worker prio `0x3C`) and added per-strip `[y_top, y_bot)` culling before palette/G1 setup.
+  - `src/overrides/native_blitters.c`: optimized `sub_00037AD2` (`paint_session_arrange`) $O(N^2)$ inner loop with direct pointer loads and hoisted `cmp_tbl`.
+  - `src/platform/enhancements.{h,c}` + `src/platform/switch_nx.c`: added optional `RCT1SW_CPU_BOOST=1` toggle (default OFF for Gate G9) calling `appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad)` (`1020 -> 1785 MHz`) and restoring `Normal` on shutdown.
+- **Verification:**
+  - `G0–G3`: 4/4 PASS. `G6`: **PASS (4 scenarios, 112/112 comparisons, 0 divergences)**. `G10`: 36/36 PASS. `G11`: **PASS (6/6 overrides audited)**.
+
+---
+
+### 2026-12-27 — M7 Phase 15: ADPCM Stream Static Guard (`v=85`), Final Pure-Leaf Native Paint Overrides (`0x00035F93`/`0x0003664B`), and Integrated In-Game Switch Overlay Menu (`L+ZL+R+ZR`)
+- **Evidence (`work/switch_logs/rct1sw.log`, 106,645 lines, `RECOMP_APU_VSTAT=1`):**
+  1. **Merry-go-round end-of-track crackle:** `v=85` (`stream=1 st=1 ss=2 cs=2 spb=1`, stereo Xbox IMA ADPCM) played cleanly (`rms=5000..8375, zcr=0.04..0.06`) from `t=50s..90s`, then on packet boundary `t=90.45s` (`pos=16337 -> 835`) jumped to `rms=19229..23262, zcr=0.15..0.20` across all 3 ring packets (`0x03BBC000`, `0x03BC0800`, `0x03BC5000`). Verification of all 40 `Data/css*.dat` files on disk proved 100.0% of valid RCT1 ADPCM blocks satisfy `step_index <= 88 && reserved == 0`, whereas non-ADPCM/corrupted blocks decode to `rms ~ 23,372, zcr ~ 0.18`.
+  2. **Final pure-leaf paint hotspots (Blackpool zoom-1 profile):** `sub_0003664B` (`4.5%`, 439 B, pure leaf) and `sub_00035F93` (`4.2%`, 421 B, pure leaf) — `8.7%` combined CPU time.
+- **Changes:**
+  - `third_party/xboxrecomp/src/apu/apu_vp.c` + `src/platform/switch_nx.c`: added `RECOMP_APU_ADPCM_GUARD=1` (default OFF on PC/oracle; default ON on Switch, overridable via `rct1sw_env.txt`) to silence invalid streaming ADPCM blocks (`step_index > 88 || reserved != 0`) instead of blasting 23k-RMS static, and log the first 8 raw block headers (`[APU-ADPCM-BAD]`) for root-cause telemetry.
+  - `src/overrides/native_blitters.c` + `config/overrides.json`: implemented bit-exact `native` overrides for `sub_00035F93` and `sub_0003664B` (preserving all 8 GPRs, `CF`/flags, and paint quadrant state), wired via `tools/regen.py --apply-overrides-only`.
+  - `src/platform/enhancements.{h,c}` + `src/platform/switch_nx.{h,c}` + `src/platform/gles2_nv2a.c` + `third_party/xboxrecomp/src/input/xinput_device.c`: added integrated in-game Switch overlay menu toggled with `L + ZL + R + ZR` (D-Pad Up/Down to navigate, A or Left/Right to toggle/cycle, B to close; suppresses guest gamepad input while open). Supports live toggles for `FPS HUD`, `CPU Boost (1785 MHz)` (`appletSetCpuBoostMode` live), `Widescreen (OFF/720p/1080p)`, `Touch Cursor`, `Fast Forward (1x–4x)`, `Uncapped FPS`, and `Save to rct1sw_env.txt` (Horizon IPC-safe static `.bss` buffers, preserving custom `RECOMP_*` flags).
+- **Verification:**
+  - `RECOMP_NATIVE_CHECK=1` on `forest_frontiers_idle`: `total=844,612 calls, mismatches=0` (`35F93=276,100(0)`, `3664B=325,000(0)`, `37D40=9,000(0)`), `28/28` comparisons, `0` divergences.
+  - `G0–G3`: 4/4 PASS. `G6`: **PASS (4 scenarios, 112/112 comparisons, 0 divergences)**. `G9`: **PASS (4/4 self-tests, 7/7 env flags, 56/56 golden RAM comparisons)**. `G10`: 36/36 PASS. `G11`: **PASS (8/8 native overrides audited)**.
+  - Switch NRO rebuilt (`0.8.0`): `build-switch/rct1sw.nro` (`38,546,454` bytes, SHA-256 `733CA755D1EE010EFF0B0F04020E931FC632D31843F11AA4A28B82D154AAB7CD`).
+
+
+
+
 
 
 

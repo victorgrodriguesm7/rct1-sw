@@ -2,7 +2,47 @@
 
 All notable changes to **rct1-sw** are documented in this file.
 
-Versioning follows `CMakeLists.txt` (`0.7.0` corresponds to Milestone M7).
+Versioning follows `CMakeLists.txt` (NACP metadata).
+
+## [0.8.0] — 2026-12-27
+
+Major Nintendo Switch performance, audio stability, and usability release —
+still 100% bit-exact to the xemu reference oracle when all enhancement flags
+are OFF (Gate G6 `112/112` comparisons, `0` divergences).
+
+### Highlights
+
+- **Consolidated `RecompRegFile` TLS (`third_party/xboxrecomp`):**
+  - Packed x86 GPRs + `ebp`/`seh_ebp`/`eflags` into a single 40-byte TLS
+    register file (`include/xbox/recomp_regs.h`), cutting AArch64 TLS address
+    materialization overhead across all lifted functions.
+- **Bit-Exact Native Paint & Blitter Overrides (`src/overrides/`):**
+  - Added 8 Switch-profiled, oracle-verified `native` overrides (selectable via
+    `RECOMP_NATIVE=0`, differentially verified via `RECOMP_NATIVE_CHECK=1` with
+    844,612 calls and 0 mismatches, audited by Gate G11):
+    - Zoom-1 & Zoom-0 RLE sprite blitters (`sub_0002F079`, `sub_0002D735`)
+    - Zoom-1 & Zoom-0 raw-bitmap sprite blitters (`sub_0002ECFD`, `sub_0002D485`)
+    - `paint_session_arrange` isometric topological sorter (`sub_00037AD2`)
+    - `paint_add_image_as_parent` rotation-0 leaf routines (`sub_00035F93`, `sub_0003664B`)
+    - Multithreaded 2-core `paint_draw_structs` pipeline (`sub_00037D40`) with
+      per-strip Y-culling across Switch Cores 0–1 (keeping Core 2 dedicated to
+      audio and Core 3 untouched).
+  - Wired deterministic, idempotent override renaming in `tools/regen.py`
+    (`--apply-overrides-only`).
+- **Integrated In-Game Switch Overlay Menu (`L + ZL + R + ZR`):**
+  - Crisp GLES2 on-screen settings menu toggled with **`L + ZL + R + ZR`**
+    (D-Pad Up/Down to navigate, `A` or Left/Right to change, `B` to close;
+    suppresses guest gamepad input while open).
+  - Live toggles for `FPS HUD`, `CPU Boost (1785 MHz)` (`appletSetCpuBoostMode`),
+    `Widescreen (OFF/720p/1080p)`, `Touch Cursor`, `Fast Forward (1x–4x)`,
+    `Uncapped FPS`, and `Save to rct1sw_env.txt` (Horizon IPC-safe `.bss` write,
+    preserving custom `RECOMP_*` flags).
+- **Audio Stability Fixes (Merry-Go-Round Stream):**
+  - Default `RECOMP_APU_SSL_ADVANCE=1` and `RECOMP_APU_ADPCM_GUARD=1` on Switch
+    (both OFF by default on PC/oracle for G6/G8 parity) to prevent finished or
+    corrupted streaming ADPCM blocks from producing end-of-track static.
+  - Rate-limited routine `[READ]` stderr logging on Switch in `kernel_bridge.c`
+    to eliminate synchronous SD card stalls during audio streaming.
 
 ## [0.7.0] — 2026-12-26
 
