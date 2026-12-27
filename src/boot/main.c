@@ -61,9 +61,7 @@ static bool rct1_has_env(const char *k)
 }
 
 /* Global guest CPU state defined in xbox_memory_layout.c */
-extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
-extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
-extern RECOMP_TLS uint32_t g_seh_ebp;
+#include <xbox/recomp_regs.h>
 extern ptrdiff_t g_xbox_mem_offset;
 
 /* Generated dispatch table and entry point (from gen/) */

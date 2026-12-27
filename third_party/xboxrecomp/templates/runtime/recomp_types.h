@@ -185,16 +185,7 @@ extern uint32_t g_xbox_code_hi;
  *
  * On hardware each thread has its own register set, so model it that way.
  * Thread-local costs an indirection per access; a deadlock costs the title. */
-#if defined(_MSC_VER)
-#  define RECOMP_TLS __declspec(thread)
-#elif defined(__GNUC__) || defined(__clang__)
-#  define RECOMP_TLS __thread
-#else
-#  define RECOMP_TLS _Thread_local
-#endif
-
-extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
-extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
+#include <xbox/recomp_regs.h>
 
 /* Chunks of a function split by --split-functions: inlining them back into
  * their dispatcher would rebuild the huge function the split avoids. */
@@ -230,7 +221,7 @@ extern RECOMP_TLS int g_fp_top;
 extern RECOMP_TLS uint32_t g_fs_base;
 #define XBOX_FS_BASE g_fs_base
 
-extern RECOMP_TLS uint32_t g_seh_ebp;
+/* g_seh_ebp is part of RecompRegFile (xbox/recomp_regs.h). */
 
 /* ---- non-local jumps (setjmp / longjmp) --------------------------------
  *
@@ -358,22 +349,8 @@ jmp_buf *recomp_esp_save_slot(uint32_t slot_va);
 uint32_t recomp_esp_unwind_target(void);
 void     recomp_esp_disarm(uint32_t slot_va);
 int      recomp_esp_unwind(uint32_t slot_va, uint32_t target_va);
-extern RECOMP_TLS uint32_t g_ebp;
-
-/* EFLAGS.DF, and the signed step the string instructions take because of it.
- *
- * `cld`/`std` used to lift to a comment and every string instruction stepped
- * forwards regardless. That is right almost everywhere -- DF is 0 by ABI and
- * the compiler restores it -- but MSVC's strrchr is `std; repne scasb` from
- * the terminator backwards, so it scanned forwards off the end of the string
- * and returned a pointer into whatever followed. The Xbox Dashboard uses it to
- * split "y:\default.xip" into a mount path; with strrchr wrong the archive
- * registered itself under its own full filename, no resource in it could ever
- * be found by name, and the dashboard rebooted rather than showing a UI.
- * memmove's overlapping case is the same instruction and the same bug.
- */
+/* g_ebp and g_eflags are part of RecompRegFile (xbox/recomp_regs.h). */
 extern RECOMP_TLS int g_df;
-extern RECOMP_TLS uint32_t g_eflags; /* EFLAGS image: pushfd, popfd, calls */
 #define RECOMP_DF_STEP(n) (g_df ? -(int32_t)(n) : (int32_t)(n))
 
 /* EFLAGS as pushfd and popfd see it.
@@ -1676,17 +1653,18 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va);
  */
 #if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_LOCAL_REGS)
 #define RECOMP_REG_DECL() \
+    RecompRegFile *const _r_rf = &g_recomp_rf; \
     const uintptr_t _r_mem = (uintptr_t)g_xbox_mem_offset; \
-    uint32_t _r_eax = g_eax, _r_ecx = g_ecx, _r_edx = g_edx, _r_esp = g_esp; \
-    uint32_t _r_ebx = g_ebx, _r_esi = g_esi, _r_edi = g_edi; \
-    (void)_r_mem; (void)_r_eax; (void)_r_ecx; (void)_r_edx; (void)_r_esp; \
+    uint32_t _r_eax = _r_rf->r_eax, _r_ecx = _r_rf->r_ecx, _r_edx = _r_rf->r_edx, _r_esp = _r_rf->r_esp; \
+    uint32_t _r_ebx = _r_rf->r_ebx, _r_esi = _r_rf->r_esi, _r_edi = _r_rf->r_edi; \
+    (void)_r_rf; (void)_r_mem; (void)_r_eax; (void)_r_ecx; (void)_r_edx; (void)_r_esp; \
     (void)_r_ebx; (void)_r_esi; (void)_r_edi
 #define RECOMP_REG_SAVE() \
-    do { g_eax = _r_eax; g_ecx = _r_ecx; g_edx = _r_edx; g_esp = _r_esp; \
-         g_ebx = _r_ebx; g_esi = _r_esi; g_edi = _r_edi; } while (0)
+    do { _r_rf->r_eax = _r_eax; _r_rf->r_ecx = _r_ecx; _r_rf->r_edx = _r_edx; _r_rf->r_esp = _r_esp; \
+         _r_rf->r_ebx = _r_ebx; _r_rf->r_esi = _r_esi; _r_rf->r_edi = _r_edi; } while (0)
 #define RECOMP_REG_LOAD() \
-    do { _r_eax = g_eax; _r_ecx = g_ecx; _r_edx = g_edx; _r_esp = g_esp; \
-         _r_ebx = g_ebx; _r_esi = g_esi; _r_edi = g_edi; } while (0)
+    do { _r_eax = _r_rf->r_eax; _r_ecx = _r_rf->r_ecx; _r_edx = _r_rf->r_edx; _r_esp = _r_rf->r_esp; \
+         _r_ebx = _r_rf->r_ebx; _r_esi = _r_rf->r_esi; _r_edi = _r_rf->r_edi; } while (0)
 #else
 #define RECOMP_REG_DECL() ((void)0)
 #define RECOMP_REG_SAVE() ((void)0)
@@ -2525,6 +2503,12 @@ void recomp_unimpl(const char *text, uint32_t va);
 #define edi _r_edi
 #undef XBOX_PTR
 #define XBOX_PTR(addr) ((uintptr_t)(uint32_t)(addr) + _r_mem)
+#undef g_ebp
+#undef g_seh_ebp
+#undef g_eflags
+#define g_ebp     (_r_rf->r_ebp)
+#define g_seh_ebp (_r_rf->r_seh_ebp)
+#define g_eflags  (_r_rf->r_eflags)
 #endif
 
 #if defined(RECOMP_GENERATED_CODE) && defined(RECOMP_NONVOLATILE_MEM)

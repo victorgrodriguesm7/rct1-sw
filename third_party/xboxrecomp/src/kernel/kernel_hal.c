@@ -133,7 +133,7 @@ static struct {
     void *ra;
     uint32_t guest_ra, guest_esp;   /* the host ra only ever names the bridge */
 } s_holders[IRQL_HOLDERS];
-extern RECOMP_TLS uint32_t g_esp;
+#include "../../include/xbox/recomp_regs.h"
 
 static void irql_holder_add(void *ra)
 {
@@ -480,8 +480,7 @@ static void irq_note_wait(int line, uint64_t posted_ns)
  * keeps in these across a call is put back. g_fs_base stays: the
  * routine runs on the holder's TIB, as on the console's one CPU (a device
  * model's thread as holder: see irq_release_point). */
-extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_ebp;
-extern RECOMP_TLS uint32_t g_seh_ebp, g_eflags;
+/* g_eax..g_eflags come from xbox/recomp_regs.h included above. */
 extern RECOMP_TLS int g_df, g_fp_top, g_fp_cmp;
 extern RECOMP_TLS double g_fp_stack[8];
 extern RECOMP_TLS uint16_t g_fp_control_word, g_fp_cc;

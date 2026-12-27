@@ -257,13 +257,8 @@ extern int  xbox_IrqSafePointsOn(void);
 extern void xbox_IrqSetHandler(int line, void (*run)(void));
 extern int  xbox_IrqPost(int line);
 extern void xbox_IrqNoteUngated(int line);
-#if defined(_MSC_VER)
-#  define APU_TLS __declspec(thread)
-#else
-#  define APU_TLS __thread
-#endif
-extern APU_TLS uint32_t g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi;
-extern APU_TLS uint32_t g_ebp, g_seh_ebp, g_eflags;
+#include "../../include/xbox/recomp_regs.h"
+#define APU_TLS RECOMP_TLS
 extern APU_TLS uint32_t g_fs_base;
 
 static volatile int s_apu_virtual_clock;

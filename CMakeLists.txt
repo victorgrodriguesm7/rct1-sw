@@ -80,6 +80,8 @@ endif()
 # ── Host / Switch executable ────────────────────────────────────────────────
 set(RCT1SW_SOURCES
     src/boot/main.c
+    src/overrides/native_blitters.c
+    src/overrides/native_paint_mt.c
     src/overrides/recomp_manual.c
     src/platform/enhancements.c
     src/platform/enhancements_test.c
@@ -151,7 +153,7 @@ elseif(NINTENDO_SWITCH)
             set(RCT1SW_ICON_ARG "--icon=${RCT1SW_ICON}")
         endif()
         add_custom_command(TARGET rct1sw POST_BUILD
-            COMMAND ${SWITCH_NACPTOOL} --create "RollerCoaster Tycoon" "rct1-sw" "0.7.0" "${RCT1SW_NACP}"
+            COMMAND ${SWITCH_NACPTOOL} --create "RollerCoaster Tycoon" "rct1-sw" "0.8.0" "${RCT1SW_NACP}"
             COMMAND ${SWITCH_ELF2NRO} "$<TARGET_FILE:rct1sw>" "${RCT1SW_NRO}" "--nacp=${RCT1SW_NACP}" ${RCT1SW_ICON_ARG}
             COMMENT "Packaging Nintendo Switch NRO: ${RCT1SW_NRO}"
             VERBATIM

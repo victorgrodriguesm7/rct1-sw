@@ -1,5 +1,78 @@
 {
   "schema_version": 1,
   "allowed_kinds": ["wrap", "replace", "native"],
-  "overrides": []
+  "overrides": [
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x0002F079",
+      "symbol": "sub_0002F079",
+      "kind": "native",
+      "reason": "Zoom-1 (medium zoom) RLE sprite blitter; unrolled 128-pixel x86 Duff's device lifts to 6,722 AArch64 instructions (~27 KB I-cache) and dominates Blackpool Pleasure Beach CPU time.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): Rank 3 overall / Rank 1 game routine at 7.47% (4,478 samples); pure leaf 0x0002F079..0x00030719 (calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_0002F079_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x0002D735",
+      "symbol": "sub_0002D735",
+      "kind": "native",
+      "reason": "Zoom-0 (close zoom) RLE sprite blitter; 4,969-byte unrolled x86 Duff's device with heavy flag emulation overhead.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): Rank 4 overall / Rank 2 game routine at 5.97% (3,576 samples); pure leaf 0x0002D735..0x0002EA9E (calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_0002D735_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x00037AD2",
+      "symbol": "sub_00037AD2",
+      "kind": "native",
+      "reason": "paint_session_arrange topological isometric bounding-box sorter; inner rcl/rol flag-bit loop has high lifted overhead on thousands of sprites per frame.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): Rank 7 overall at 3.64% (2,180 samples); pure leaf 0x00037AD2..0x00037D40 (calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_00037AD2_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x0002ECFD",
+      "symbol": "sub_0002ECFD",
+      "kind": "native",
+      "reason": "Zoom-1 raw-bitmap sprite blitter; 4x-unrolled per-pixel branchy x86 loop.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): Rank 17 overall at 1.76% (1,054 samples); pure leaf 0x0002ECFD..0x0002EF1F (calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_0002ECFD_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x0002D485",
+      "symbol": "sub_0002D485",
+      "kind": "native",
+      "reason": "Zoom-0 raw-bitmap sprite blitter; 4x-unrolled per-pixel branchy x86 loop.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): Rank 18 overall at 1.72% (1,032 samples); pure leaf 0x0002D485..0x0002D651 (calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_0002D485_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x00037D40",
+      "symbol": "sub_00037D40",
+      "kind": "native",
+      "reason": "paint_draw_structs viewport sprite draw pass; absorbs sub_0002D1B0/sub_0002D27C/clippers into a thread-safe native C pipeline and parallelizes 3 disjoint horizontal strips across Switch CPU Cores 0-2.",
+      "evidence": "Switch hardware profile work/switch_logs/prof.bin (95.02s, 59,931 samples): dispatches all hot viewport blitters (sub_0002F079 7.47%, sub_0002D735 5.97%, sub_0002ECFD 1.76%, sub_0002D485 1.72%, sub_0002D1B0 1.65%); 0x00037D40..0x00037E69.",
+      "verification": "RECOMP_NATIVE_CHECK=1 3-strip differential check against sub_00037D40_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x00035F93",
+      "symbol": "sub_00035F93",
+      "kind": "native",
+      "reason": "paint_add_image_as_parent (rotation 0, inline bbox); called thousands of times per frame for terrain, paths, rides, and guests with heavy lifted 16-bit flag emulation overhead.",
+      "evidence": "Switch hardware profile post-Phase 13 (Blackpool zoom-1 delta t=70s..85s, 49,205 samples): 4.2% of total CPU time; pure leaf 0x00035F93..0x00036138 (421 B, calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_00035F93_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    },
+    {
+      "xbe_sha256": "f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d",
+      "address": "0x0003664B",
+      "symbol": "sub_0003664B",
+      "kind": "native",
+      "reason": "paint_add_image_as_parent (rotation 0, separate bbox); called thousands of times per frame for ride/scenery/peep sprites with heavy lifted 16-bit flag emulation overhead.",
+      "evidence": "Switch hardware profile post-Phase 13 (Blackpool zoom-1 delta t=70s..85s, 49,205 samples): 4.5% of total CPU time; pure leaf 0x0003664B..0x00036802 (439 B, calls=[]).",
+      "verification": "RECOMP_NATIVE_CHECK=1 differential check against sub_0003664B_lifted (0 mismatches) + Gate G6 oracle parity (112/112)."
+    }
+  ]
 }

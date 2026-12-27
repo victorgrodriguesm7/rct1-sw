@@ -52,9 +52,8 @@ static const char *dump_audio_path;
 static uint32_t last_dumped_flip;
 static bool probe, forest;
 static BCRYPT_ALG_HANDLE sha256;
+#include <xbox/recomp_regs.h>
 extern ptrdiff_t g_xbox_mem_offset;
-extern RECOMP_TLS uint32_t g_esp;
-extern RECOMP_TLS uint32_t g_esi;
 extern volatile uint32_t g_icall_trace[16];
 extern volatile uint32_t g_icall_trace_idx;
 

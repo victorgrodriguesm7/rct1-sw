@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <xbox/xboxrecomp.h>
+#include <xbox/recomp_regs.h>
 #include "boot/verify.h"
 
-extern RECOMP_TLS uint32_t g_esp;
 extern ptrdiff_t g_xbox_mem_offset;
 
 extern volatile uint32_t g_icall_trace[16];
