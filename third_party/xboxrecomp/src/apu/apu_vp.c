@@ -57,6 +57,23 @@ static bool apu_ssl_advance(void)
     return s_ssl_advance != 0;
 }
 
+/* RECOMP_APU_ADPCM_GUARD=1: guard streaming ADPCM voices against decoding
+ * invalid/non-ADPCM blocks (step_index > 88 or reserved header byte != 0).
+ * All valid Xbox IMA ADPCM stream blocks in RCT1 have index <= 88 and
+ * reserved == 0; when a freed/corrupted stream segment is read, silencing
+ * the invalid block prevents full-scale 23k-RMS static bursts while logging
+ * the first 8 occurrences for diagnosis. Off by default (oracle-exact). */
+static int s_adpcm_guard = -1;
+
+static bool apu_adpcm_guard(void)
+{
+    if (s_adpcm_guard < 0) {
+        const char *e = getenv("RECOMP_APU_ADPCM_GUARD");
+        s_adpcm_guard = e && *e && strcmp(e, "0");
+    }
+    return s_adpcm_guard != 0;
+}
+
 /* ============================================================
  * Voice list register table
  * ============================================================ */
@@ -1351,8 +1368,37 @@ static int voice_get_samples(MCPXAPUState *d, uint32_t v, float samples[][2],
                         linear_addr += 4;
                     }
                 }
-                adpcm_decode_block(adpcm_decoded, (uint8_t *)adpcm_block,
-                                   block_size, channels);
+                bool adpcm_bad = false;
+                if (stream && apu_adpcm_guard()) {
+                    const uint8_t *hdr = (const uint8_t *)adpcm_block;
+                    for (unsigned int ch = 0; ch < channels; ch++) {
+                        if (hdr[ch * 4 + 2] > 88 || hdr[ch * 4 + 3] != 0) {
+                            adpcm_bad = true;
+                            break;
+                        }
+                    }
+                    if (adpcm_bad) {
+                        static unsigned s_bad_adpcm_logs = 0;
+                        if (s_bad_adpcm_logs < 8) {
+                            s_bad_adpcm_logs++;
+                            fprintf(stderr,
+                                    "[APU-ADPCM-BAD] v=%u addr=%08X seg=%08X len=%d cbo=%u ssl=%d/%d cnt=%u/%u "
+                                    "hdr=%02X %02X %02X %02X %02X %02X %02X %02X\n",
+                                    v, (unsigned)(segment_offset + linear_addr),
+                                    (unsigned)segment_offset, seg_len, cbo,
+                                    ssl_index, ssl_seg,
+                                    (unsigned)d->vp.ssl[v].count[0],
+                                    (unsigned)d->vp.ssl[v].count[1],
+                                    hdr[0], hdr[1], hdr[2], hdr[3],
+                                    hdr[4], hdr[5], hdr[6], hdr[7]);
+                        }
+                        memset(adpcm_decoded, 0, sizeof(adpcm_decoded));
+                    }
+                }
+                if (!adpcm_bad) {
+                    adpcm_decode_block(adpcm_decoded, (uint8_t *)adpcm_block,
+                                       block_size, channels);
+                }
                 adpcm_block_index = block_index;
             }
 
