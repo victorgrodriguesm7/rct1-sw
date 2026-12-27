@@ -105,8 +105,7 @@ static int clamp_nx_core(int core)
 #include <sys/stat.h>
 
 /* Guest x86 registers for crash dump diagnostics. */
-extern __thread uint32_t g_eax, g_ecx, g_edx, g_esp;
-extern __thread uint32_t g_ebx, g_esi, g_edi;
+#include <xbox/recomp_regs.h>
 extern volatile uint32_t g_icall_trace[16];
 extern volatile uint32_t g_icall_trace_idx;
 
@@ -316,6 +315,21 @@ int rct1sw_nx_init(void)
     /* Load Switch env file before enhancements or memory layout initialize. */
     int env_applied = rct1sw_load_env_file(RCT1SW_NX_ENV_PATH);
 
+    /* Prevent DirectSound SSL stream voices (e.g. merry-go-round music) from
+     * replaying finished/freed segment lists as static/crackle when a track ends.
+     * Respects an explicit RECOMP_APU_SSL_ADVANCE=0 / RECOMP_APU_ADPCM_GUARD=0
+     * in rct1sw_env.txt. */
+    setenv("RECOMP_APU_SSL_ADVANCE", "1", 0);
+    setenv("RECOMP_APU_ADPCM_GUARD", "1", 0);
+
+    /* Optional Switch CPU Boost Mode (1020 -> 1785 MHz) behind RCT1SW_CPU_BOOST=1. */
+    const char *boost_env = getenv("RCT1SW_CPU_BOOST");
+    if (boost_env && boost_env[0] != '\0' && !(boost_env[0] == '0' && boost_env[1] == '\0')) {
+        Result brc = appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
+        fprintf(stderr, "[NX] RCT1SW_CPU_BOOST=1 -> appletSetCpuBoostMode(FastLoad) rc=0x%X\n",
+                (unsigned)brc);
+    }
+
     /* Initialize console loading screen (torn down before SDL2/Vulkan starts). */
     consoleInit(NULL);
     s_loading_active = 1;
@@ -360,6 +374,7 @@ void rct1sw_nx_loading_end(void)
 
 void rct1sw_nx_shutdown(void)
 {
+    appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
     rct1sw_nx_loading_end();
     if (s_log_thread_started) {
         s_log_stop = 1;
@@ -386,6 +401,14 @@ void rct1sw_nx_set_audio_priority(void)
 {
     svcSetThreadPriority(CUR_THREAD_HANDLE, RCT1SW_NX_AUDIO_PRIORITY);
     svcSetThreadCoreMask(CUR_THREAD_HANDLE, 2, (1u << 2));
+}
+
+void rct1sw_nx_apply_cpu_boost(int on)
+{
+    ApmCpuBoostMode mode = on ? ApmCpuBoostMode_FastLoad : ApmCpuBoostMode_Normal;
+    Result brc = appletSetCpuBoostMode(mode);
+    fprintf(stderr, "[NX] CPU Boost -> %s (rc=0x%X)\n",
+            on ? "1785 MHz (FastLoad)" : "1020 MHz (Normal)", (unsigned)brc);
 }
 
 void rct1sw_nx_poll_touch(void)
@@ -430,9 +453,124 @@ int rct1sw_nx_set_thread_core(int core)
 }
 
 void rct1sw_nx_set_audio_priority(void) {}
+void rct1sw_nx_apply_cpu_boost(int on) { (void)on; }
 void rct1sw_nx_poll_touch(void) {}
 
 #endif /* __SWITCH__ */
+
+/* ============================================================================
+ * Integrated In-Game Overlay Menu (L + ZL + R + ZR on Nintendo Switch)
+ * ============================================================================ */
+
+#define RCT1SW_MENU_ITEM_COUNT 7
+
+static volatile int      s_menu_open = 0;
+static volatile int      s_menu_cursor = 0;
+static volatile int      s_menu_saved_flash = 0;
+static volatile uint32_t s_menu_version = 1u;
+static uint32_t          s_menu_prev_btns = 0u;
+static int               s_menu_combo_armed = 1;
+
+static void menu_apply_delta(int item, int dir)
+{
+    const Rct1swEnhancements *e = rct1sw_enhancements_get();
+    switch (item) {
+    case 0: /* FPS HUD */
+        rct1sw_enhancements_set_fps_hud(!e->fps_hud);
+        break;
+    case 1: { /* CPU BOOST (1785 MHz) */
+        int next = !e->cpu_boost;
+        rct1sw_enhancements_set_cpu_boost(next);
+        rct1sw_nx_apply_cpu_boost(next);
+        break;
+    }
+    case 2: { /* WIDESCREEN: OFF -> 720P -> 1080P */
+        int next = (e->widescreen_mode + (dir >= 0 ? 1 : 2)) % 3;
+        rct1sw_enhancements_set_widescreen(next);
+        break;
+    }
+    case 3: /* TOUCH CURSOR */
+        rct1sw_enhancements_set_touch_cursor(!e->touch_cursor);
+        break;
+    case 4: { /* FAST FORWARD: 1X -> 2X -> 3X -> 4X */
+        int cur = e->fast_forward;
+        if (cur < 1 || cur > 4) cur = 1;
+        int next = ((cur - 1 + (dir >= 0 ? 1 : 3)) % 4) + 1;
+        rct1sw_enhancements_set_fast_forward(next);
+        break;
+    }
+    case 5: /* UNCAPPED FPS */
+        rct1sw_enhancements_set_uncapped_fps(!e->uncapped_fps);
+        break;
+    case 6: /* SAVE TO ENV FILE */
+        if (rct1sw_save_env_file(RCT1SW_NX_ENV_PATH)) {
+            s_menu_saved_flash = 120;
+            fprintf(stderr, "[NX-MENU] Saved settings to %s\n", RCT1SW_NX_ENV_PATH);
+        } else {
+            s_menu_saved_flash = -120;
+            fprintf(stderr, "[NX-MENU] Failed to save %s\n", RCT1SW_NX_ENV_PATH);
+        }
+        break;
+    default:
+        break;
+    }
+    s_menu_version++;
+}
+
+int rct1sw_nx_menu_poll_gamepad(uint32_t btn_mask)
+{
+    const uint32_t combo = RCT1SW_MENU_BTN_L | RCT1SW_MENU_BTN_R |
+                           RCT1SW_MENU_BTN_ZL | RCT1SW_MENU_BTN_ZR;
+    uint32_t pressed = btn_mask & ~s_menu_prev_btns;
+    s_menu_prev_btns = btn_mask;
+
+    if ((btn_mask & combo) == combo) {
+        if (s_menu_combo_armed) {
+            s_menu_combo_armed = 0;
+            s_menu_open = !s_menu_open;
+            s_menu_saved_flash = 0;
+            s_menu_version++;
+        }
+        return s_menu_open;
+    } else if ((btn_mask & combo) == 0u) {
+        s_menu_combo_armed = 1;
+    }
+
+    if (!s_menu_open)
+        return 0;
+
+    if (s_menu_saved_flash > 0) {
+        s_menu_saved_flash--;
+        if (s_menu_saved_flash == 0) s_menu_version++;
+    } else if (s_menu_saved_flash < 0) {
+        s_menu_saved_flash++;
+        if (s_menu_saved_flash == 0) s_menu_version++;
+    }
+
+    if (pressed & RCT1SW_MENU_BTN_B) {
+        s_menu_open = 0;
+        s_menu_version++;
+        return 1;
+    }
+    if (pressed & RCT1SW_MENU_BTN_UP) {
+        s_menu_cursor = (s_menu_cursor + RCT1SW_MENU_ITEM_COUNT - 1) % RCT1SW_MENU_ITEM_COUNT;
+        s_menu_version++;
+    } else if (pressed & RCT1SW_MENU_BTN_DOWN) {
+        s_menu_cursor = (s_menu_cursor + 1) % RCT1SW_MENU_ITEM_COUNT;
+        s_menu_version++;
+    } else if (pressed & (RCT1SW_MENU_BTN_A | RCT1SW_MENU_BTN_RIGHT)) {
+        menu_apply_delta(s_menu_cursor, +1);
+    } else if (pressed & RCT1SW_MENU_BTN_LEFT) {
+        menu_apply_delta(s_menu_cursor, -1);
+    }
+
+    return 1;
+}
+
+int rct1sw_nx_menu_is_open(void)        { return s_menu_open; }
+int rct1sw_nx_menu_cursor(void)         { return s_menu_cursor; }
+int rct1sw_nx_menu_saved_flash(void)    { return s_menu_saved_flash; }
+uint32_t rct1sw_nx_menu_version(void)   { return s_menu_version; }
 
 /* ============================================================================
  * Portable Horizon Safety Self-Tests (runnable on PC and Switch for Gate G10)

@@ -118,6 +118,8 @@ typedef struct {
 #define FPS_HUD_W        128
 #define FPS_HUD_H        16
 #define FPS_HUD_BUCKETS  20
+#define NX_MENU_W        256
+#define NX_MENU_H        148
 #ifndef GL_DEPTH_COMPONENT24_OES
 #define GL_DEPTH_COMPONENT24_OES 0x81A6
 #endif
@@ -182,6 +184,12 @@ static struct {
     int        fps_b_count;
     int        fps_hud_ready;
     uint32_t   fps_pixels[FPS_HUD_W * FPS_HUD_H];
+
+    /* Integrated in-game Switch overlay menu (L+R+Minus) */
+    GLuint     menu_tex;
+    int        menu_ready;
+    uint32_t   menu_last_ver;
+    uint32_t   menu_pixels[NX_MENU_W * NX_MENU_H];
 } s_gl;
 
 /* ---- Shader compilation ------------------------------------------------- */
@@ -1137,25 +1145,59 @@ static const uint8_t *fps_hud_glyph(char ch)
         { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E }, /* 8 */
         { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C }, /* 9 */
     };
-    static const uint8_t g_dot[7] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C };
-    static const uint8_t g_dash[7]= { 0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00 };
-    static const uint8_t g_F[7]   = { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 };
-    static const uint8_t g_P[7]   = { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 };
-    static const uint8_t g_S[7]   = { 0x0E, 0x11, 0x10, 0x0E, 0x01, 0x11, 0x0E };
-    static const uint8_t g_A[7]   = { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 };
-    static const uint8_t g_V[7]   = { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 };
-    static const uint8_t g_G[7]   = { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F };
+    static const uint8_t g_alpha[26][7] = {
+        { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }, /* A */
+        { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E }, /* B */
+        { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E }, /* C */
+        { 0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C }, /* D */
+        { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F }, /* E */
+        { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 }, /* F */
+        { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F }, /* G */
+        { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 }, /* H */
+        { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E }, /* I */
+        { 0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C }, /* J */
+        { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 }, /* K */
+        { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F }, /* L */
+        { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 }, /* M */
+        { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 }, /* N */
+        { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }, /* O */
+        { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 }, /* P */
+        { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D }, /* Q */
+        { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 }, /* R */
+        { 0x0E, 0x11, 0x10, 0x0E, 0x01, 0x11, 0x0E }, /* S */
+        { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 }, /* T */
+        { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E }, /* U */
+        { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 }, /* V */
+        { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 }, /* W */
+        { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 }, /* X */
+        { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 }, /* Y */
+        { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F }, /* Z */
+    };
+    static const uint8_t g_dot[7]   = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C };
+    static const uint8_t g_dash[7]  = { 0x00, 0x00, 0x00, 0x0E, 0x00, 0x00, 0x00 };
+    static const uint8_t g_colon[7] = { 0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00 };
+    static const uint8_t g_slash[7] = { 0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10 };
+    static const uint8_t g_plus[7]  = { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 };
+    static const uint8_t g_gt[7]    = { 0x10, 0x08, 0x04, 0x02, 0x04, 0x08, 0x10 };
+    static const uint8_t g_bang[7]  = { 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04 };
+    static const uint8_t g_lp[7]    = { 0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02 };
+    static const uint8_t g_rp[7]    = { 0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08 };
+    static const uint8_t g_under[7] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F };
 
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
     if (ch >= '0' && ch <= '9') return g_digits[ch - '0'];
+    if (ch >= 'A' && ch <= 'Z') return g_alpha[ch - 'A'];
     switch (ch) {
         case '.': return g_dot;
         case '-': return g_dash;
-        case 'F': return g_F;
-        case 'P': return g_P;
-        case 'S': return g_S;
-        case 'A': return g_A;
-        case 'V': return g_V;
-        case 'G': return g_G;
+        case ':': return g_colon;
+        case '/': return g_slash;
+        case '+': return g_plus;
+        case '>': return g_gt;
+        case '!': return g_bang;
+        case '(': return g_lp;
+        case ')': return g_rp;
+        case '_': return g_under;
         default:  return g_blank;
     }
 }
@@ -1293,6 +1335,161 @@ static void fps_hud_tick_and_draw(int dw, int dh)
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
+/* ---- Integrated In-Game Switch Overlay Menu (L+ZL+R+ZR) ----------------- */
+
+static void nx_menu_draw_text(int x0, int y0, const char *text, uint32_t col)
+{
+    for (int i = 0; text[i]; ++i) {
+        const uint8_t *g = fps_hud_glyph(text[i]);
+        int cx = x0 + i * 6;
+        for (int gy = 0; gy < 7; ++gy) {
+            uint8_t row = g[gy];
+            int ty = (NX_MENU_H - 1) - (y0 + gy); /* blit_vbo has v=0 at bottom */
+            if (ty < 1 || ty >= NX_MENU_H - 1) continue;
+            for (int gx = 0; gx < 5; ++gx) {
+                if (row & (1u << (4 - gx))) {
+                    int tx = cx + gx;
+                    if (tx >= 1 && tx < NX_MENU_W - 1)
+                        s_gl.menu_pixels[ty * NX_MENU_W + tx] = col;
+                }
+            }
+        }
+    }
+}
+
+static void nx_menu_fill_rect(int x0, int y0, int w, int h, uint32_t col)
+{
+    for (int gy = 0; gy < h; ++gy) {
+        int ty = (NX_MENU_H - 1) - (y0 + gy);
+        if (ty < 1 || ty >= NX_MENU_H - 1) continue;
+        for (int gx = 0; gx < w; ++gx) {
+            int tx = x0 + gx;
+            if (tx >= 1 && tx < NX_MENU_W - 1)
+                s_gl.menu_pixels[ty * NX_MENU_W + tx] = col;
+        }
+    }
+}
+
+static void nx_menu_render_texture(void)
+{
+    const uint32_t bg       = 0xEB1E1813u; /* dark slate */
+    const uint32_t header   = 0xFF33261Cu; /* title bar */
+    const uint32_t border   = 0xFF9E774Fu; /* warm accent border */
+    const uint32_t hi_bg    = 0xFF4F3B27u; /* selected row highlight */
+    const uint32_t white    = 0xFFF9F5F1u;
+    const uint32_t muted    = 0xFFB8A394u;
+    const uint32_t green    = 0xFF80DE4Au;
+    const uint32_t amber    = 0xFF15CCFAu;
+    const uint32_t red      = 0xFF7171F8u;
+
+    for (int y = 0; y < NX_MENU_H; ++y) {
+        for (int x = 0; x < NX_MENU_W; ++x) {
+            int is_border = (x == 0 || y == 0 || x == NX_MENU_W - 1 || y == NX_MENU_H - 1);
+            s_gl.menu_pixels[y * NX_MENU_W + x] = is_border ? border : bg;
+        }
+    }
+
+    nx_menu_fill_rect(1, 1, NX_MENU_W - 2, 18, header);
+    nx_menu_draw_text(10, 6, "RCT1-SW SETTINGS (L+ZL+R+ZR)", amber);
+
+    const Rct1swEnhancements *e = rct1sw_enhancements_get();
+    int cur = rct1sw_nx_menu_cursor();
+    int flash = rct1sw_nx_menu_saved_flash();
+
+    const char *labels[7] = {
+        "FPS HUD",
+        "CPU BOOST (1785MHZ)",
+        "WIDESCREEN",
+        "TOUCH CURSOR",
+        "FAST FORWARD",
+        "UNCAPPED FPS",
+        "SAVE TO RCT1SW_ENV.TXT"
+    };
+    char vals[7][16];
+    uint32_t vcols[7];
+
+    snprintf(vals[0], sizeof(vals[0]), "%s", e->fps_hud ? "ON" : "OFF");
+    vcols[0] = e->fps_hud ? green : muted;
+
+    snprintf(vals[1], sizeof(vals[1]), "%s", e->cpu_boost ? "ON" : "OFF");
+    vcols[1] = e->cpu_boost ? amber : muted;
+
+    snprintf(vals[2], sizeof(vals[2]), "%s",
+             e->widescreen_mode == RCT1SW_WS_1080P ? "1080P" :
+             e->widescreen_mode == RCT1SW_WS_720P  ? "720P"  : "OFF");
+    vcols[2] = e->widescreen_mode ? green : muted;
+
+    snprintf(vals[3], sizeof(vals[3]), "%s", e->touch_cursor ? "ON" : "OFF");
+    vcols[3] = e->touch_cursor ? green : muted;
+
+    snprintf(vals[4], sizeof(vals[4]), "%dX", e->fast_forward);
+    vcols[4] = (e->fast_forward > 1) ? amber : muted;
+
+    snprintf(vals[5], sizeof(vals[5]), "%s", e->uncapped_fps ? "ON" : "OFF");
+    vcols[5] = e->uncapped_fps ? green : muted;
+
+    if (flash > 0) {
+        snprintf(vals[6], sizeof(vals[6]), "SAVED!");
+        vcols[6] = green;
+    } else if (flash < 0) {
+        snprintf(vals[6], sizeof(vals[6]), "ERROR!");
+        vcols[6] = red;
+    } else {
+        snprintf(vals[6], sizeof(vals[6]), "PRESS A");
+        vcols[6] = amber;
+    }
+
+    for (int i = 0; i < 7; ++i) {
+        int ry = 24 + i * 15;
+        if (i == cur) {
+            nx_menu_fill_rect(4, ry - 2, NX_MENU_W - 8, 12, hi_bg);
+            nx_menu_draw_text(8, ry, ">", amber);
+        }
+        nx_menu_draw_text(18, ry, labels[i], (i == cur) ? white : muted);
+        int vlen = (int)strlen(vals[i]);
+        int vx = NX_MENU_W - 10 - vlen * 6;
+        nx_menu_draw_text(vx, ry, vals[i], vcols[i]);
+    }
+
+    nx_menu_fill_rect(1, NX_MENU_H - 16, NX_MENU_W - 2, 15, header);
+    nx_menu_draw_text(10, NX_MENU_H - 11, "UP/DN:MOVE  A/LR:SET  B:CLOSE", muted);
+
+    glBindTexture(GL_TEXTURE_2D, s_gl.menu_tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, NX_MENU_W, NX_MENU_H,
+                    GL_RGBA, GL_UNSIGNED_BYTE, s_gl.menu_pixels);
+}
+
+static void nx_menu_draw(int dw, int dh)
+{
+    if (!s_gl.menu_ready) {
+        glGenTextures(1, &s_gl.menu_tex);
+        glBindTexture(GL_TEXTURE_2D, s_gl.menu_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, NX_MENU_W, NX_MENU_H, 0,
+                     GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        s_gl.menu_ready = 1;
+        s_gl.menu_last_ver = 0u;
+    }
+
+    uint32_t ver = rct1sw_nx_menu_version();
+    if (ver != s_gl.menu_last_ver) {
+        nx_menu_render_texture();
+        s_gl.menu_last_ver = ver;
+    }
+
+    int scale = (dh >= 1000) ? 3 : 2;
+    int mw = NX_MENU_W * scale;
+    int mh = NX_MENU_H * scale;
+    int mx = (dw - mw) / 2;
+    int my = (dh - mh) / 2;
+    glViewport(mx, my, mw, mh);
+    glBindTexture(GL_TEXTURE_2D, s_gl.menu_tex);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+}
+
 static void gles2_flip(void)
 {
     if (!s_gl.registered || !s_gl.gl_ready || !s_gl.rt_color_tex)
@@ -1340,6 +1537,9 @@ static void gles2_flip(void)
     /* Draw on-screen FPS HUD in top-left corner when RCT1SW_FPS_HUD=1. */
     if (rct1sw_enhancements_get()->fps_hud)
         fps_hud_tick_and_draw(dw, dh);
+    /* Draw integrated settings overlay menu when toggled via L+ZL+R+ZR. */
+    if (rct1sw_nx_menu_is_open())
+        nx_menu_draw(dw, dh);
 
     glDisableVertexAttribArray((GLuint)s_gl.blit_loc_pos);
     glDisableVertexAttribArray((GLuint)s_gl.blit_loc_uv);

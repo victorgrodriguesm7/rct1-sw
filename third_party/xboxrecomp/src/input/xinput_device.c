@@ -369,6 +369,27 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
         (SHORT)(-1 - SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY));
     SDL_UnlockJoysticks();
 
+#if defined(__SWITCH__)
+    extern int rct1sw_nx_menu_poll_gamepad(uint32_t btn_mask);
+    if (dwPort == 0) {
+        uint32_t mm = 0;
+        if (btn & XBOX_GAMEPAD_DPAD_UP)    mm |= (1u << 0);
+        if (btn & XBOX_GAMEPAD_DPAD_DOWN)  mm |= (1u << 1);
+        if (btn & XBOX_GAMEPAD_DPAD_LEFT)  mm |= (1u << 2);
+        if (btn & XBOX_GAMEPAD_DPAD_RIGHT) mm |= (1u << 3);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_A])     mm |= (1u << 4);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_B])     mm |= (1u << 5);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK]) mm |= (1u << 6);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_WHITE]) mm |= (1u << 7);
+        if (btn & XBOX_GAMEPAD_BACK)                           mm |= (1u << 8);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_LTRIGGER] > 128) mm |= (1u << 9);
+        if (pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] > 128) mm |= (1u << 10);
+        if (rct1sw_nx_menu_poll_gamepad(mm)) {
+            memset(&pState->Gamepad, 0, sizeof(pState->Gamepad));
+        }
+    }
+#endif
+
     if (dwPort == 0)
         keyboard_merge(pState);
     return ERROR_SUCCESS;

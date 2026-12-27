@@ -150,11 +150,114 @@ void rct1sw_enhancements_init(void)
     s_enh.fast_forward    = parse_fast_forward_env();
     s_enh.uncapped_fps    = parse_bool_env("RCT1SW_UNCAPPED_FPS");
     s_enh.fps_hud         = parse_bool_env("RCT1SW_FPS_HUD");
+    s_enh.cpu_boost       = parse_bool_env("RCT1SW_CPU_BOOST");
 }
 
 const Rct1swEnhancements *rct1sw_enhancements_get(void)
 {
     return &s_enh;
+}
+
+void rct1sw_enhancements_set_widescreen(int mode)
+{
+    if (mode < RCT1SW_WS_OFF || mode > RCT1SW_WS_1080P)
+        mode = RCT1SW_WS_OFF;
+    s_enh.widescreen_mode = mode;
+}
+
+void rct1sw_enhancements_set_touch_cursor(int on)
+{
+    s_enh.touch_cursor = on ? 1 : 0;
+}
+
+void rct1sw_enhancements_set_fast_forward(int mult)
+{
+    if (mult < 1) mult = 1;
+    if (mult > 4) mult = 4;
+    s_enh.fast_forward = mult;
+}
+
+void rct1sw_enhancements_set_uncapped_fps(int on)
+{
+    s_enh.uncapped_fps = on ? 1 : 0;
+}
+
+void rct1sw_enhancements_set_fps_hud(int on)
+{
+    s_enh.fps_hud = on ? 1 : 0;
+}
+
+void rct1sw_enhancements_set_cpu_boost(int on)
+{
+    s_enh.cpu_boost = on ? 1 : 0;
+}
+
+/* Static .bss buffers so Switch Horizon fs IPC never touches stack or guest RAM. */
+static char s_env_preserved[4096];
+static char s_env_out[8192];
+
+int rct1sw_save_env_file(const char *path)
+{
+    if (!path || !*path)
+        return 0;
+
+    /* Preserve any non-managed lines (e.g. RECOMP_* debug flags) from existing file. */
+    size_t pres_len = 0;
+    s_env_preserved[0] = '\0';
+    FILE *in = fopen(path, "r");
+    if (in) {
+        char line[512];
+        while (fgets(line, (int)sizeof(line), in)) {
+            char tmp[512];
+            strncpy(tmp, line, sizeof(tmp) - 1);
+            tmp[sizeof(tmp) - 1] = '\0';
+            trim_inplace(tmp);
+            if (!tmp[0] || tmp[0] == '#' || tmp[0] == ';')
+                continue;
+            if (strncmp(tmp, "RECOMP_", 7) == 0) {
+                size_t l = strlen(tmp);
+                if (pres_len + l + 2 < sizeof(s_env_preserved)) {
+                    memcpy(s_env_preserved + pres_len, tmp, l);
+                    pres_len += l;
+                    s_env_preserved[pres_len++] = '\n';
+                    s_env_preserved[pres_len] = '\0';
+                }
+            }
+        }
+        fclose(in);
+    }
+
+    const char *ws = (s_enh.widescreen_mode == RCT1SW_WS_1080P) ? "1080p" :
+                     (s_enh.widescreen_mode == RCT1SW_WS_720P)  ? "720p"  : "0";
+    int n = snprintf(s_env_out, sizeof(s_env_out),
+                     "# rct1-sw settings (saved from in-game menu: L+ZL+R+ZR)\n"
+                     "RCT1SW_FPS_HUD=%d\n"
+                     "RCT1SW_CPU_BOOST=%d\n"
+                     "RCT1SW_WIDESCREEN=%s\n"
+                     "RCT1SW_TOUCH_CURSOR=%d\n"
+                     "RCT1SW_FAST_FORWARD=%d\n"
+                     "RCT1SW_UNCAPPED_FPS=%d\n"
+                     "RCT1SW_SWITCH_LABELS=%d\n"
+                     "RCT1SW_JOYCON_PREVIEW=%d\n"
+                     "%s",
+                     s_enh.fps_hud,
+                     s_enh.cpu_boost,
+                     ws,
+                     s_enh.touch_cursor,
+                     s_enh.fast_forward,
+                     s_enh.uncapped_fps,
+                     s_enh.switch_labels,
+                     s_enh.joycon_preview,
+                     s_env_preserved);
+    if (n <= 0 || (size_t)n >= sizeof(s_env_out))
+        return 0;
+
+    FILE *out = fopen(path, "w");
+    if (!out)
+        return 0;
+    size_t wrote = fwrite(s_env_out, 1, (size_t)n, out);
+    fclose(out);
+    return wrote == (size_t)n ? 1 : 0;
 }
 
 int rct1sw_enhancements_any_enabled(void)
@@ -165,7 +268,8 @@ int rct1sw_enhancements_any_enabled(void)
            s_enh.touch_cursor    != 0 ||
            s_enh.fast_forward    != 1 ||
            s_enh.uncapped_fps    != 0 ||
-           s_enh.fps_hud         != 0;
+           s_enh.fps_hud         != 0 ||
+           s_enh.cpu_boost       != 0;
 }
 
 void rct1sw_enhancements_log(void)
@@ -177,10 +281,10 @@ void rct1sw_enhancements_log(void)
     const char *ws = (s_enh.widescreen_mode == RCT1SW_WS_1080P) ? "1080p" :
                      (s_enh.widescreen_mode == RCT1SW_WS_720P)  ? "720p"  : "off";
     printf("[ENH] widescreen=%s switch_labels=%d joycon_preview=%d "
-           "touch_cursor=%d fast_forward=%dx uncapped_fps=%d fps_hud=%d\n",
+           "touch_cursor=%d fast_forward=%dx uncapped_fps=%d fps_hud=%d%s\n",
            ws, s_enh.switch_labels, s_enh.joycon_preview,
            s_enh.touch_cursor, s_enh.fast_forward, s_enh.uncapped_fps,
-           s_enh.fps_hud);
+           s_enh.fps_hud, s_enh.cpu_boost ? " cpu_boost=1" : "");
 }
 
 void rct1sw_widescreen_target_size(uint32_t *out_w, uint32_t *out_h)

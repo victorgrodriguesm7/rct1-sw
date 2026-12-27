@@ -14,6 +14,7 @@
  *   RCT1SW_FAST_FORWARD    0|1 (default, 1x) | 2..4 (exact-tick clock multiplier)
  *   RCT1SW_UNCAPPED_FPS    0 (default) | 1 (disable present vsync; simulation tick stays exact)
  *   RCT1SW_FPS_HUD         0 (default) | 1 (on-screen current + 5s rolling avg FPS overlay)
+ *   RCT1SW_CPU_BOOST       0 (default) | 1 (Switch ApmCpuBoostMode_FastLoad: 1785 MHz CPU)
  */
 #pragma once
 
@@ -33,6 +34,7 @@ typedef struct {
     int fast_forward;       /* 1 = OFF (1x), 2..4 = multiplier */
     int uncapped_fps;       /* 0 = OFF, 1 = ON */
     int fps_hud;            /* 0 = OFF, 1 = ON */
+    int cpu_boost;          /* 0 = OFF, 1 = ON (Switch CPU boost toggle) */
 } Rct1swEnhancements;
 
 /* Load KEY=VALUE pairs from a text file (ignores comments/blanks; never overrides
@@ -46,6 +48,18 @@ void rct1sw_enhancements_init(void);
 
 /* Read-only pointer to current enhancement configuration. */
 const Rct1swEnhancements *rct1sw_enhancements_get(void);
+
+/* Live setters for in-game overlay menu (all remain OFF by default for Gate G9). */
+void rct1sw_enhancements_set_widescreen(int mode);
+void rct1sw_enhancements_set_touch_cursor(int on);
+void rct1sw_enhancements_set_fast_forward(int mult);
+void rct1sw_enhancements_set_uncapped_fps(int on);
+void rct1sw_enhancements_set_fps_hud(int on);
+void rct1sw_enhancements_set_cpu_boost(int on);
+
+/* Persist current RCT1SW_* settings to an env file (preserving any RECOMP_* lines).
+ * Uses a static .bss buffer (Horizon IPC safe). Returns 1 on success, 0 on error. */
+int rct1sw_save_env_file(const char *path);
 
 /* Returns 1 if any enhancement is enabled, 0 if all are OFF (oracle-exact). */
 int rct1sw_enhancements_any_enabled(void);

@@ -47,6 +47,30 @@ void rct1sw_nx_set_audio_priority(void);
 /* Poll Nintendo Switch handheld touchscreen and feed rct1sw_touch_cursor. */
 void rct1sw_nx_poll_touch(void);
 
+/* Live Switch CPU boost toggle (ApmCpuBoostMode_FastLoad vs Normal). */
+void rct1sw_nx_apply_cpu_boost(int on);
+
+/* Integrated in-game overlay menu (L+ZL+R+ZR on Nintendo Switch). */
+#define RCT1SW_MENU_BTN_UP    (1u << 0)
+#define RCT1SW_MENU_BTN_DOWN  (1u << 1)
+#define RCT1SW_MENU_BTN_LEFT  (1u << 2)
+#define RCT1SW_MENU_BTN_RIGHT (1u << 3)
+#define RCT1SW_MENU_BTN_A     (1u << 4)
+#define RCT1SW_MENU_BTN_B     (1u << 5)
+#define RCT1SW_MENU_BTN_L     (1u << 6)
+#define RCT1SW_MENU_BTN_R     (1u << 7)
+#define RCT1SW_MENU_BTN_MINUS (1u << 8)
+#define RCT1SW_MENU_BTN_ZL    (1u << 9)
+#define RCT1SW_MENU_BTN_ZR    (1u << 10)
+
+/* Poll overlay menu combo & navigation. Returns 1 while menu is open
+ * (caller should suppress forwarding gamepad input to the guest). */
+int rct1sw_nx_menu_poll_gamepad(uint32_t btn_mask);
+int rct1sw_nx_menu_is_open(void);
+int rct1sw_nx_menu_cursor(void);
+int rct1sw_nx_menu_saved_flash(void);
+uint32_t rct1sw_nx_menu_version(void);
+
 /* Run portable Horizon safety self-tests (RAM log ring, core 0-2 clamping,
  * unaligned 32/64-bit atomic fallback, IPC bounce chunking). Returns 0 on pass. */
 int rct1sw_nx_run_safety_self_tests(void);
