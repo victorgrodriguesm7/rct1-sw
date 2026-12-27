@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Package build-switch/rct1sw.elf into a standalone Nintendo Switch NSP
-# (build-switch/rct1sw.nsp) with the original Xbox $$XTIMAGE icon, and also
-# refresh build-switch/rct1sw.nro with the same icon.
+# (build-switch/rct1sw.nsp) with the original Xbox $$XTIMAGE icon using
+# hacBrewPack, and refresh build-switch/rct1sw.nro with the same icon.
 #
 # Output is strictly local (gitignored per Gate G0). Never distribute NSPs
 # or NROs linked with lifted game code.
@@ -11,7 +11,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${1:-${REPO_ROOT}/build-switch}"
 XBE_PATH="${XBE_PATH:-${REPO_ROOT}/work/Rollercoaster Tycoon/rct_american.xbe}"
 PROD_KEYS="${PROD_KEYS:-${REPO_ROOT}/work/ryujinx_smoke/system/prod.keys}"
-HACPACK_BIN="${HACPACK_BIN:-${REPO_ROOT}/work/tools/hacpack/hacpack}"
+HACBREWPACK_BIN="${HACBREWPACK_BIN:-${REPO_ROOT}/work/tools/hacbrewpack/hacbrewpack}"
 TITLE_ID="01004947002e0000"
 APP_TITLE="RollerCoaster Tycoon"
 APP_AUTHOR="rct1-sw"
@@ -58,69 +58,47 @@ if [[ ! -f "${PROD_KEYS}" ]]; then
     exit 1
 fi
 
-# Locate or build hacpack locally in work/tools/hacpack (gitignored)
-if [[ ! -x "${HACPACK_BIN}" ]]; then
-    if command -v hacpack >/dev/null 2>&1; then
-        HACPACK_BIN="$(command -v hacpack)"
+# Locate or build hacBrewPack locally in work/tools/hacbrewpack (gitignored)
+if [[ ! -x "${HACBREWPACK_BIN}" ]]; then
+    if command -v hacbrewpack >/dev/null 2>&1; then
+        HACBREWPACK_BIN="$(command -v hacbrewpack)"
     else
-        echo "[NSP] Building hacpack locally into ${REPO_ROOT}/work/tools/hacpack ..."
+        echo "[NSP] Building hacBrewPack locally into ${REPO_ROOT}/work/tools/hacbrewpack ..."
         mkdir -p "${REPO_ROOT}/work/tools"
-        if [[ ! -d "${REPO_ROOT}/work/tools/hacpack/.git" ]]; then
-            git clone --depth 1 https://github.com/DarkMatterCore/hacPack.git "${REPO_ROOT}/work/tools/hacpack"
+        if [[ ! -d "${REPO_ROOT}/work/tools/hacbrewpack/.git" ]]; then
+            git clone --depth 1 https://github.com/rlaphoenix/hacBrewPack.git "${REPO_ROOT}/work/tools/hacbrewpack"
         fi
-        if [[ ! -f "${REPO_ROOT}/work/tools/hacpack/config.mk" && -f "${REPO_ROOT}/work/tools/hacpack/config.mk.template" ]]; then
-            cp "${REPO_ROOT}/work/tools/hacpack/config.mk.template" "${REPO_ROOT}/work/tools/hacpack/config.mk"
+        if [[ ! -f "${REPO_ROOT}/work/tools/hacbrewpack/config.mk" && -f "${REPO_ROOT}/work/tools/hacbrewpack/config.mk.template" ]]; then
+            cp "${REPO_ROOT}/work/tools/hacbrewpack/config.mk.template" "${REPO_ROOT}/work/tools/hacbrewpack/config.mk"
         fi
-        make -C "${REPO_ROOT}/work/tools/hacpack" -j"$(nproc)"
-        HACPACK_BIN="${REPO_ROOT}/work/tools/hacpack/hacpack"
+        make -C "${REPO_ROOT}/work/tools/hacbrewpack" -j"$(nproc)"
+        HACBREWPACK_BIN="${REPO_ROOT}/work/tools/hacbrewpack/hacbrewpack"
     fi
 fi
 
 # Stage ExeFS + ControlFS
 STAGE_DIR="${BUILD_DIR}/nsp_stage"
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/exefs" "${STAGE_DIR}/control" "${STAGE_DIR}/nca" "${STAGE_DIR}/nsp"
+mkdir -p "${STAGE_DIR}/exefs" "${STAGE_DIR}/control" "${STAGE_DIR}/nca" "${STAGE_DIR}/nsp" "${STAGE_DIR}/temp" "${STAGE_DIR}/backup"
 
 "${TOOLS_BIN}/elf2nso" "${ELF_PATH}" "${STAGE_DIR}/exefs/main"
 "${TOOLS_BIN}/npdmtool" "${REPO_ROOT}/switch/rct1sw.npdm.json" "${STAGE_DIR}/exefs/main.npdm"
 
-"${TOOLS_BIN}/nacptool" --create "${APP_TITLE}" "${APP_AUTHOR}" "${APP_VERSION}" "${STAGE_DIR}/control/control.nacp"
+"${TOOLS_BIN}/nacptool" --create "${APP_TITLE}" "${APP_AUTHOR}" "${APP_VERSION}" "${STAGE_DIR}/control/control.nacp" "--titleid=${TITLE_ID}"
 cp "${ICON_PATH}" "${STAGE_DIR}/control/icon_AmericanEnglish.dat"
 
-# Build Program NCA, Control NCA, Meta NCA, and final NSP (run inside STAGE_DIR
-# so hacpack temp/backup directories never pollute the repository root)
+# Pack properly encrypted Program, Control, and Meta NCAs into a standalone NSP
 (
 cd "${STAGE_DIR}"
-
-"${HACPACK_BIN}" -k "${PROD_KEYS}" --type nca --ncatype program --plaintext \
-    --titleid "${TITLE_ID}" --exefsdir "${STAGE_DIR}/exefs" \
-    --outdir "${STAGE_DIR}/nca"
-
-"${HACPACK_BIN}" -k "${PROD_KEYS}" --type nca --ncatype control \
-    --titleid "${TITLE_ID}" --romfsdir "${STAGE_DIR}/control" \
-    --outdir "${STAGE_DIR}/nca"
-
-PROG_NCA="$(ls "${STAGE_DIR}/nca/"*.nca | head -n 1)"
-CTRL_NCA="$(ls "${STAGE_DIR}/nca/"*.nca | tail -n 1)"
-# Identify Program vs Control NCA cleanly via size (Program NCA > Control NCA)
-SIZE1="$(stat -c%s "${PROG_NCA}")"
-SIZE2="$(stat -c%s "${CTRL_NCA}")"
-if [[ "${SIZE1}" -lt "${SIZE2}" ]]; then
-    TMP="${PROG_NCA}"
-    PROG_NCA="${CTRL_NCA}"
-    CTRL_NCA="${TMP}"
-fi
-
-"${HACPACK_BIN}" -k "${PROD_KEYS}" --type nca --ncatype meta --titletype application \
-    --titleid "${TITLE_ID}" \
-    --programnca "${PROG_NCA}" \
-    --controlnca "${CTRL_NCA}" \
-    --outdir "${STAGE_DIR}/nca"
-
-"${HACPACK_BIN}" -k "${PROD_KEYS}" --type nsp \
-    --titleid "${TITLE_ID}" \
+"${HACBREWPACK_BIN}" -k "${PROD_KEYS}" \
+    --exefsdir "${STAGE_DIR}/exefs" \
+    --controldir "${STAGE_DIR}/control" \
     --ncadir "${STAGE_DIR}/nca" \
-    --outdir "${STAGE_DIR}/nsp"
+    --nspdir "${STAGE_DIR}/nsp" \
+    --tempdir "${STAGE_DIR}/temp" \
+    --backupdir "${STAGE_DIR}/backup" \
+    --noromfs \
+    --nologo
 )
 
 OUT_NSP="${BUILD_DIR}/rct1sw.nsp"
