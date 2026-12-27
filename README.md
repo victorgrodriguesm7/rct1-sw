@@ -6,6 +6,7 @@
   <img src="https://img.shields.io/badge/Milestone-M7%20Optimisation-0969da?style=for-the-badge" alt="Milestone M7" />
   <img src="https://img.shields.io/badge/Target-Xbox%204947002E%20(XDK%205233)-107c10?style=for-the-badge&logo=xbox&logoColor=white" alt="Xbox Title ID 4947002E" />
   <img src="https://img.shields.io/badge/Oracle%20Parity-0%20Divergences-brightgreen?style=for-the-badge" alt="Oracle Parity" />
+  <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License: MIT" />
 </p>
 
 **RollerCoaster Tycoon** (Original Xbox, Title ID `4947002E`, XDK `5233`) on
@@ -224,6 +225,8 @@ Current milestone: **M7 — Console-Guided Optimisation & Multi-Language Support
 | Document | Purpose |
 |---|---|
 | [AGENTS.md](AGENTS.md) | Non-negotiable rules for coding agents and contributors |
+| [CHANGELOG.md](CHANGELOG.md) | Release history and milestone highlights |
+| [LICENSE](LICENSE) | MIT License |
 | [switch/README.md](switch/README.md) | Nintendo Switch NRO & NSP build, SD layout, Horizon safety |
 | [docs/architecture.md](docs/architecture.md) | System architecture, memory model, `CODESEG` asm risks, Switch layer |
 | [docs/quality-gates.md](docs/quality-gates.md) | Gate definitions (G0–G11), tiers, and enforcement scripts |
