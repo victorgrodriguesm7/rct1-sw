@@ -37,6 +37,8 @@ are OFF (Gate G6 `112/112` comparisons, `0` divergences).
     `Widescreen (OFF/720p/1080p)`, `Touch Cursor`, `Fast Forward (1x–4x)`,
     `Uncapped FPS`, and `Save to rct1sw_env.txt` (Horizon IPC-safe `.bss` write,
     preserving custom `RECOMP_*` flags).
+  - Added real Nintendo Switch hardware overlay menu showcase GIF
+    (`docs/media/overlay_menu.gif`) to `README.md`.
 - **Audio Stability Fixes (Merry-Go-Round Stream):**
   - Default `RECOMP_APU_SSL_ADVANCE=1` and `RECOMP_APU_ADPCM_GUARD=1` on Switch
     (both OFF by default on PC/oracle for G6/G8 parity) to prevent finished or

@@ -39,7 +39,11 @@ DirectSound audio, and OHCI USB controller input.
 | :---: | :---: |
 | ![Joy-Con Tutorial Preview](docs/media/tutorial_joycon.png) | ![Forest Frontiers Gameplay](docs/media/gameplay_forest_frontiers.png) |
 
-<sub>Captured directly from <code>rct1sw</code> with Switch enhancements enabled (<code>RCT1SW_SWITCH_LABELS=1</code>, <code>RCT1SW_JOYCON_PREVIEW=1</code>); with all flags OFF, simulation RAM matches xemu with 0 divergences.</sub>
+<p align="center">
+  <img src="docs/media/overlay_menu.gif" alt="rct1-sw Nintendo Switch in-game settings overlay menu (L+ZL+R+ZR) over Blackpool Pleasure Beach" width="640" />
+</p>
+
+<sub>Captured directly on Nintendo Switch hardware &amp; <code>rct1sw</code> with Switch enhancements enabled (<code>RCT1SW_SWITCH_LABELS=1</code>, <code>RCT1SW_JOYCON_PREVIEW=1</code>, <code>RCT1SW_FPS_HUD=1</code>, and the integrated <code>L+ZL+R+ZR</code> overlay menu); with all flags OFF, simulation RAM matches xemu with 0 divergences.</sub>
 
 ---
 
