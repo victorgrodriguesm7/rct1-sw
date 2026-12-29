@@ -17930,6 +17930,21 @@
       "start": "0x00061A58",
       "end": "0x00061A6B",
       "note": "Missing entry in .text pointer table 0x00061A0C. Capstone verified 6 insns through 0x00061A6B."
+    },
+    {
+      "start": "0x00061B7A",
+      "end": "0x00061B8A",
+      "note": "Shared format_string unit-suffix copy tail (jmp 0x000619B9), jumped to by 0x00061C10 ({VELOCITY}). Capstone verified 8 insns through 0x00061B8A."
+    },
+    {
+      "start": "0x00061C10",
+      "end": "0x00061C4C",
+      "note": "Missing entry 12 (code 0x87 {VELOCITY}) in .text format_string jump table 0x00061A0C (0x00061A3C). Capstone verified 14 insns through 0x00061C4C."
+    },
+    {
+      "start": "0x00045188",
+      "end": "0x0004530F",
+      "note": "Guests window invalidate/paint/scrollpaint callback passed in ebp to window_create_auto_pos (sub_0018B184) at 0x00044CC0. Capstone verified 84 insns through 0x0004530F."
     }
   ]
 }

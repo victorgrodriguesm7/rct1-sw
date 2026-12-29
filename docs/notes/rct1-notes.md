@@ -973,6 +973,25 @@ verification results.
   - `G0–G3`: 4/4 PASS. `G6`: **PASS (4 scenarios, 112/112 comparisons, 0 divergences)**. `G9`: **PASS (4/4 self-tests, 7/7 env flags, 56/56 golden RAM comparisons)**. `G10`: 36/36 PASS. `G11`: **PASS (8/8 native overrides audited)**.
   - Switch NRO rebuilt (`0.8.0`): `build-switch/rct1sw.nro` (`38,546,454` bytes, SHA-256 `733CA755D1EE010EFF0B0F04020E931FC632D31843F11AA4A28B82D154AAB7CD`).
 
+---
+
+### 2026-12-29 — Missing bounded seeds for Guests window paint (`0x00045188`) and `{VELOCITY}` string formatter (`0x00061C10`)
+- **Milestone / Gate:** M7 / G0–G3, G5, G6, G10, G11
+- **Target:** `rct_american.xbe` (`f572a3cf277cbd27dfc6c30603bd415638bf9820d036517e1f4e1e6965e4999d`)
+- **Addresses:** `0x00045188`–`0x0004530F`, `0x00061C10`–`0x00061C4C`, `0x00061B7A`–`0x00061B8A`
+- **Evidence:**
+  - **Bug 1 (Guests window froze previous frame instead of rendering):** Static audit of all 57 `window_create_auto_pos` (`sub_0018B184`) call sites found exactly 1 missing callback in `gen/recomp_dispatch.c`: `ebp = 0x00045188` passed at `0x00044CC0` (`window_guest_list_open`, `sub_00044C9A`). Capstone disassembly of `0x00045188..0x0004530F` (84 insns) confirmed it is the Guests window invalidate/paint/scrollpaint dispatcher (`or ax, ax; jns 0x4530f`, `call 0x18b8e4` `window_draw_widgets`, tab/guest icons, and `0x0864`/`0x0865` titles). Because `0x00045188` was absent from `recomp_dispatch.c`, the window existed and clipped underlying viewports (freezing prior pixels) while its paint callback never ran.
+  - **Bug 2 (Launch speed / Brake speed spinners displayed label text instead of speed):** String table audit at `0x004EE604` showed `1501 (0x05DD)` (`\x88...\x87`) and `1787 (0x06FB)` (`\x88\x87`) use format code `0x87` (`{VELOCITY}`). Static audit of the 19-entry `format_string` jump table at `0x00061A0C` (`0x7B..0x8D`) found exactly 1 missing entry in `gen/recomp_dispatch.c`: entry 12 (`0x00061A3C -> 0x00061C10`). Capstone disassembly of `0x00061C10..0x00061C4C` (14 insns) confirmed it formats imperial (`0x4EDEF6` `" mph"`) and metric (`0x4EDEFA` `" km/h"`) velocities and tail-jumps to the shared suffix-copy loop at `0x00061B7A..0x00061B8A` (8 insns, `jmp 0x000619B9`). Missing dispatch left the previously formatted string (`"Launch speed:"` / `"Brake Speed"`) in the shared format buffer.
+- **Action / Fix:**
+  - Added 3 Capstone-verified bounded seeds (`0x00045188..0x0004530F`, `0x00061C10..0x00061C4C`, `0x00061B7A..0x00061B8A`) to `config/seed_functions.json`.
+  - Regenerated `gen/` via `python tools/regen.py --add-seeds` (`3,584` callbacks, `17,995` dispatch entries) and rebuilt both PC (`build/Release/rct1sw.exe`) and Switch (`build-switch/rct1sw.nro`, `0.8.1`, SHA-256 `6B830999891D1EADA880513BD94CEE6D1EB39BCE97DDF5F4220AF3CF4607E782`).
+- **Verification:**
+  - `G0–G3`: 4/4 PASS (`3,590` seeds verified).
+  - `G5`: PASS (`79` `gen/` files hash-verified, `build/Release/rct1sw.exe --dry-run` OK).
+  - `G6`: PASS (`4` scenarios, `112` comparisons, `0` divergences).
+  - `G10`: PASS (`36` checks passed, `nro=OK`, `hardware=OK`).
+  - `G11`: PASS (`8/8` native overrides audited).
+
 
 
 

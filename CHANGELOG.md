@@ -4,6 +4,27 @@ All notable changes to **rct1-sw** are documented in this file.
 
 Versioning follows `CMakeLists.txt` (NACP metadata).
 
+## [0.8.1] — 2026-12-29
+
+Hotfix release fixing two missing indirect-dispatch seeds affecting both PC and
+Nintendo Switch builds — 100% bit-exact to the xemu reference oracle (Gate G6
+`112/112` comparisons, `0` divergences).
+
+### Fixed
+
+- **Guests window rendering artifact (`0x00045188`–`0x0004530F`):**
+  - Added the missing bounded seed for the Guests window
+    invalidate/paint/scrollpaint dispatcher passed in `ebp` to
+    `window_create_auto_pos` (`sub_0018B184`) at `0x00044CC0`. Previously, the
+    window existed and clipped underlying viewports (freezing the previous frame
+    inside its bounds) while its paint callback never ran.
+- **Launch Speed / Brake Speed spinners showing label text (`0x00061C10`–`0x00061C4C`, `0x00061B7A`–`0x00061B8A`):**
+  - Added the missing bounded seed for `format_string` code `0x87`
+    (`{VELOCITY}`, jump table `0x00061A0C` entry 12 at `0x00061A3C`) and its
+    shared unit-suffix copy tail (`0x00061B7A`), restoring proper `mph` / `km/h`
+    formatting instead of leaving the previous label string in the shared format
+    buffer.
+
 ## [0.8.0] — 2026-12-27
 
 Major Nintendo Switch performance, audio stability, and usability release —
